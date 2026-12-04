@@ -291,6 +291,7 @@ fn runCliExport(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, rest: []c
     const out_path = rest[1];
     const course_dir = try std.fs.path.join(gpa, &.{ cfg.courses_dir, course_id });
     defer gpa.free(course_dir);
+    _ = @import("features/plugins/carry.zig").vendorIntoCourse(gpa, io, cfg.plugins_dir, course_dir) catch 0;
     try zip_util.packDirectoryToZip(gpa, io, course_dir, out_path);
     const msg = try std.fmt.allocPrint(gpa, "Exported {s} to {s}\n", .{ course_id, out_path });
     defer gpa.free(msg);
@@ -299,8 +300,15 @@ fn runCliExport(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, rest: []c
 
 fn runCliImport(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, rest: []const []const u8) !void {
     if (rest.len < 1) return error.MissingBundlePath;
-    var summary = try courses_svc.importCourseBundle(gpa, io, cfg.courses_dir, cfg.data_dir, rest[0]);
+    var report: @import("features/plugins/carry.zig").InstallReport = .{};
+    defer report.deinit(gpa);
+    var summary = try courses_svc.importCourseBundle(gpa, io, cfg.courses_dir, cfg.plugins_dir, cfg.data_dir, rest[0], &report);
     defer summary.deinit(gpa);
+    for (report.installed) |id| {
+        const line = try std.fmt.allocPrint(gpa, "Installed plugin {s}\n", .{id});
+        defer gpa.free(line);
+        try std.Io.File.stdout().writeStreamingAll(io, line);
+    }
     var aw: std.Io.Writer.Allocating = .init(gpa);
     defer aw.deinit();
     try summary.writeJson(&aw.writer);
@@ -506,7 +514,11 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         return;
     }
 
-    const parts = http_server.splitTarget(req.head.target);
+    // Copy the target: handlers read the body later, which can reuse the buffer that
+    // `req.head` slices point into (large uploads), leaving path segments dangling.
+    const target_copy = try gpa.dupe(u8, req.head.target);
+    defer gpa.free(target_copy);
+    const parts = http_server.splitTarget(target_copy);
     const path = parts.path;
     const query = parts.query;
 

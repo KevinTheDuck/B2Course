@@ -10,6 +10,7 @@ const env_svc = @import("../environments/service.zig");
 const plugin_registry = @import("../plugins/registry.zig");
 const plugin_rpc = @import("../plugins/rpc_client.zig");
 const progress_repo = @import("../progress/repository.zig");
+const plugin_carry = @import("../plugins/carry.zig");
 const model = @import("model.zig");
 const parser = @import("parser.zig");
 
@@ -759,14 +760,18 @@ pub fn validateChapter(
     };
 }
 
+/// Clones (or updates) a course repo, then installs any plugins the course carries that this
+/// install is missing (reported in `report`).
 pub fn importCourseFromGit(
     gpa: Allocator,
     io: std.Io,
     courses_dir: []const u8,
+    plugins_dir: []const u8,
     repo_url: []const u8,
     course_id_opt: ?[]const u8,
     branch_opt: ?[]const u8,
     access_token: []const u8,
+    report: *plugin_carry.InstallReport,
 ) !model.CourseSummary {
     const derived_id = course_id_opt orelse deriveRepoName(repo_url);
     if (!isSafeId(derived_id)) return error.InvalidCourseId;
@@ -792,7 +797,45 @@ pub fn importCourseFromGit(
     const code = try runGit(gpa, io, argv.items, repo_url, access_token);
     if (code != 0) return if (exists) error.GitPullFailed else if (access_token.len == 0) error.GitCloneFailedMaybePrivate else error.GitCloneFailed;
 
-    return loadCourseSummary(gpa, io, target_dir);
+    var summary = try loadCourseSummary(gpa, io, target_dir);
+    errdefer summary.deinit(gpa);
+
+    // Courses are looked up by the id in course.json, so the folder must carry that id even when
+    // the repository is named differently (e.g. "pro-cpp-course" holding "professional-cpp-6e").
+    var final_dir: []const u8 = target_dir;
+    var final_owned: ?[]u8 = null;
+    defer if (final_owned) |f| gpa.free(f);
+    if (!exists and course_id_opt == null and !std.mem.eql(u8, summary.id, derived_id)) {
+        if (!isSafeId(summary.id)) {
+            std.Io.Dir.cwd().deleteTree(io, target_dir) catch {};
+            return error.InvalidCourseId;
+        }
+        const by_id = try std.fs.path.join(gpa, &.{ courses_dir, summary.id });
+        final_owned = by_id;
+        final_dir = by_id;
+        const already = blk: {
+            var d = std.Io.Dir.cwd().openDir(io, by_id, .{}) catch break :blk false;
+            d.close(io);
+            break :blk true;
+        };
+        if (already) {
+            // Same course already in the library: update that copy instead of keeping a duplicate.
+            std.Io.Dir.cwd().deleteTree(io, target_dir) catch {};
+            const git_dir = try std.fs.path.join(gpa, &.{ by_id, ".git" });
+            defer gpa.free(git_dir);
+            var gd = std.Io.Dir.cwd().openDir(io, git_dir, .{}) catch return error.CourseAlreadyExists;
+            gd.close(io);
+            const pull_code = try runGit(gpa, io, &.{ "git", "-C", by_id, "pull", "--ff-only" }, repo_url, access_token);
+            if (pull_code != 0) return error.GitPullFailed;
+            summary.deinit(gpa);
+            summary = try loadCourseSummary(gpa, io, by_id);
+        } else {
+            try std.Io.Dir.rename(std.Io.Dir.cwd(), target_dir, std.Io.Dir.cwd(), by_id, io);
+        }
+    }
+
+    report.* = plugin_carry.installFromCourse(gpa, io, plugins_dir, final_dir) catch .{};
+    return summary;
 }
 
 /// Runs git non-interactively. An optional personal access token is passed ONLY through
@@ -842,12 +885,16 @@ fn runGit(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_url: []cons
     };
 }
 
+/// Unpacks a .b2c bundle into the courses folder, then installs any plugins the course carries that
+/// this install is missing (reported in `report`).
 pub fn importCourseBundle(
     gpa: Allocator,
     io: std.Io,
     courses_dir: []const u8,
+    plugins_dir: []const u8,
     data_dir: []const u8,
     bundle_path: []const u8,
+    report: *plugin_carry.InstallReport,
 ) !model.CourseSummary {
     const tmp_dir = try std.fs.path.join(gpa, &.{ data_dir, "tmp-import" });
     defer gpa.free(tmp_dir);
@@ -874,6 +921,7 @@ pub fn importCourseBundle(
     defer gpa.free(stale_env);
     std.Io.Dir.cwd().deleteTree(io, stale_env) catch {};
 
+    report.* = plugin_carry.installFromCourse(gpa, io, plugins_dir, final_dir) catch .{};
     return summary;
 }
 

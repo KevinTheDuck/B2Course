@@ -6,6 +6,22 @@ const json_util = @import("../../core/json_util.zig");
 const sqlite = @import("../../core/sqlite.zig");
 const zip_util = @import("../../core/zip_util.zig");
 const service = @import("service.zig");
+const plugin_carry = @import("../plugins/carry.zig");
+
+/// Course summary JSON plus which carried plugins were installed and which are still missing.
+fn sendImportResponse(gpa: Allocator, req: *std.http.Server.Request, summary: anytype, report: plugin_carry.InstallReport) !void {
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    try summary.writeJson(&aw.writer);
+    const head = aw.writer.buffered();
+    var out: std.Io.Writer.Allocating = .init(gpa);
+    defer out.deinit();
+    try out.writer.writeAll(head[0 .. head.len - 1]); // drop the closing brace
+    try out.writer.writeByte(',');
+    try report.writeJsonFields(&out.writer);
+    try out.writer.writeByte('}');
+    try http_server.sendJson(req, .ok, out.writer.buffered());
+}
 
 pub fn handleListCourses(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
     const courses = try service.listCourses(gpa, io, cfg.courses_dir);
@@ -138,37 +154,40 @@ pub fn handleImportGit(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, re
 
     // Optional personal access token for private repos: used for this request only, never stored.
     const token = json_util.getObjString(parsed.value, "access_token") orelse "";
-    var summary = service.importCourseFromGit(gpa, io, cfg.courses_dir, repo_url, course_id, branch, token) catch |err| {
+    var report: plugin_carry.InstallReport = .{};
+    defer report.deinit(gpa);
+    var summary = service.importCourseFromGit(gpa, io, cfg.courses_dir, cfg.plugins_dir, repo_url, course_id, branch, token, &report) catch |err| {
         const msg: []const u8 = switch (err) {
             error.GitCloneFailedMaybePrivate => "Clone failed. If the repository is private, add an access token.",
             error.GitCloneFailed => "Clone failed. Check the URL and that the token can read this repository.",
             error.GitPullFailed => "Couldn't update the existing copy (git pull failed).",
             error.GitUnavailable => "Git isn't installed or couldn't start.",
             error.InvalidCourseId => "The repository name isn't a valid course id.",
+            error.CourseAlreadyExists => "A course with this id is already in your library and isn't a git copy, so it can't be updated.",
             else => @errorName(err),
         };
         try http_server.sendError(gpa, req, .bad_request, "GIT_IMPORT_FAILED", msg, null);
         return;
     };
     defer summary.deinit(gpa);
-
-    var aw: std.Io.Writer.Allocating = .init(gpa);
-    defer aw.deinit();
-    try summary.writeJson(&aw.writer);
-    try http_server.sendJson(req, .ok, aw.writer.buffered());
+    try sendImportResponse(gpa, req, summary, report);
 }
 
 pub fn handleImportBundle(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
+    // Read headers before the body: reading the body reuses the buffer the header slices point into.
+    const is_upload = if (req.head.content_type) |ct| std.mem.indexOf(u8, ct, "application/octet-stream") != null else false;
     const body = try http_server.readRequestBody(gpa, req, 64 * 1024 * 1024);
     defer gpa.free(body);
 
     var summary: @import("model.zig").CourseSummary = undefined;
-    if (req.head.content_type != null and std.mem.indexOf(u8, req.head.content_type.?, "application/octet-stream") != null) {
+    var report: plugin_carry.InstallReport = .{};
+    defer report.deinit(gpa);
+    if (is_upload) {
         const tmp_zip = try std.fs.path.join(gpa, &.{ cfg.data_dir, "upload-bundle.b2c" });
         defer gpa.free(tmp_zip);
         try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = tmp_zip, .data = body });
         defer std.Io.Dir.cwd().deleteFile(io, tmp_zip) catch {};
-        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.data_dir, tmp_zip) catch |err| {
+        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.plugins_dir, cfg.data_dir, tmp_zip, &report) catch |err| {
             try http_server.sendError(gpa, req, .bad_request, "BUNDLE_IMPORT_FAILED", @errorName(err), null);
             return;
         };
@@ -182,17 +201,13 @@ pub fn handleImportBundle(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig,
             try http_server.sendError(gpa, req, .bad_request, "MISSING_BUNDLE_PATH", "Missing bundle_path", null);
             return;
         };
-        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.data_dir, bpath) catch |err| {
+        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.plugins_dir, cfg.data_dir, bpath, &report) catch |err| {
             try http_server.sendError(gpa, req, .bad_request, "BUNDLE_IMPORT_FAILED", @errorName(err), null);
             return;
         };
     }
     defer summary.deinit(gpa);
-
-    var aw: std.Io.Writer.Allocating = .init(gpa);
-    defer aw.deinit();
-    try summary.writeJson(&aw.writer);
-    try http_server.sendJson(req, .ok, aw.writer.buffered());
+    try sendImportResponse(gpa, req, summary, report);
 }
 
 pub fn handleExportCourse(
@@ -221,6 +236,8 @@ pub fn handleExportCourse(
     defer gpa.free(out_zip);
     defer std.Io.Dir.cwd().deleteFile(io, out_zip) catch {};
 
+    // The bundle carries every plugin the course needs, so it works on a fresh install.
+    _ = plugin_carry.vendorIntoCourse(gpa, io, cfg.plugins_dir, course_dir) catch 0;
     try zip_util.packDirectoryToZip(gpa, io, course_dir, out_zip);
     const bytes = try std.Io.Dir.cwd().readFileAlloc(io, out_zip, gpa, .limited(128 * 1024 * 1024));
     defer gpa.free(bytes);

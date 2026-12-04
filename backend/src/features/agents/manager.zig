@@ -29,6 +29,7 @@ const MAX_EVENTS_KEPT: usize = 3000;
 const IDLE_TIMEOUT_MS: i64 = 15 * 60 * 1000;
 
 const core_environ = @import("../../core/environ.zig");
+const plugin_carry = @import("../plugins/carry.zig");
 
 /// Called once from main with the process environment (used to build child environments).
 pub fn setParentEnviron(env: *const std.process.Environ.Map) void {
@@ -816,6 +817,12 @@ pub const Manager = struct {
         defer freeList(gpa, &draft_files);
         var live_files = try listFilesRel(gpa, self.io, live);
         defer freeList(gpa, &live_files);
+        // A course's carried plugins/ folder is managed by the app (refreshed on accept and export),
+        // so it never shows up as a change to review.
+        if (!std.mem.eql(u8, course_id, PLUGINS_TARGET)) {
+            dropCarried(gpa, &draft_files);
+            dropCarried(gpa, &live_files);
+        }
 
         var live_set = std.StringHashMap(void).init(gpa);
         defer live_set.deinit();
@@ -911,6 +918,10 @@ pub const Manager = struct {
         }
         const live = try self.liveDir(course_id);
         defer gpa.free(live);
+        // Keep the course's carried plugins current so a git push or export shares a working course.
+        if (applied > 0 and !std.mem.eql(u8, course_id, PLUGINS_TARGET)) {
+            _ = plugin_carry.vendorIntoCourse(gpa, self.io, self.cfg.plugins_dir, live) catch 0;
+        }
         const committed = if (applied > 0) gitCommitIfRepo(gpa, self.io, live, message) else false;
         return .{ .applied = applied, .plugins_applied = plugins_applied, .checkpoint_ms = if (applied > 0) stamp else 0, .git_committed = committed };
     }
@@ -1118,6 +1129,7 @@ pub const Manager = struct {
         var out = try process_runner.runCapture(self.gpa, self.io, &.{ "git", "init" }, live, 20_000, 64 * 1024);
         defer out.deinit(self.gpa);
         if (out.exit_code != 0) return error.GitInitFailed;
+        _ = plugin_carry.vendorIntoCourse(self.gpa, self.io, self.cfg.plugins_dir, live) catch 0;
         return gitCommitIfRepo(self.gpa, self.io, live, "Initial course snapshot (B2Course)");
     }
 };
@@ -1448,6 +1460,18 @@ fn copyFile(gpa: Allocator, io: std.Io, src: []const u8, dst: []const u8) !void 
     defer gpa.free(data);
     if (std.fs.path.dirname(dst)) |d| try std.Io.Dir.cwd().createDirPath(io, d);
     try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = dst, .data = data });
+}
+
+/// Removes `plugins/…` entries (a course's carried plugins) from a relative file list.
+fn dropCarried(gpa: Allocator, list: *std.ArrayList([]u8)) void {
+    var i: usize = 0;
+    while (i < list.items.len) {
+        const p = list.items[i];
+        if (std.mem.startsWith(u8, p, plugin_carry.CARRIED_DIR ++ "/")) {
+            gpa.free(p);
+            _ = list.orderedRemove(i);
+        } else i += 1;
+    }
 }
 
 fn copyTreeSkippingDot(gpa: Allocator, io: std.Io, src: []const u8, dst: []const u8) !void {

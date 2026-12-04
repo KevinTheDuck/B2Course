@@ -725,3 +725,11 @@ export interface ActivityResponse {
   days: ActivityDay[];
   courses: CourseActivity[];
 }
+
+/** Import result: the course plus the plugins it carried that were installed now. */
+export interface ImportCourseResponse extends CourseSummary {
+  /** Carried plugins installed into this app by the import. */
+  installed_plugins: string[];
+  /** Plugins the course needs that are neither installed nor carried. */
+  missing_plugins: string[];
+}

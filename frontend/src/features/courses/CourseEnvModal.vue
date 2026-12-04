@@ -10,6 +10,8 @@ const props = defineProps<{
   courseId: string;
   courseTitle?: string;
   fromImport?: boolean;
+  /** Plugins the imported course carried and that were installed with it. */
+  installedPlugins?: string[];
 }>();
 
 const emit = defineEmits<{
@@ -178,6 +180,13 @@ onUnmounted(() => {
             <p v-if="status.notes" class="muted" style="margin: 0 0 10px; font-size: 0.84em; line-height: 1.4">
               {{ status.notes }}
             </p>
+
+            <div v-if="installedPlugins?.length" class="result ok" style="margin-bottom: 10px">
+              <div>
+                <strong>Installed plugins</strong>
+                <span class="mono">{{ installedPlugins.join(", ") }}</span>
+              </div>
+            </div>
 
             <div v-if="status.missing_plugins.length > 0" class="result err" style="margin-bottom: 10px">
               <div>

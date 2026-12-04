@@ -29,7 +29,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const cursor = ref(0);
 const listEl = ref<HTMLElement | null>(null);
 
-const envModalTarget = ref<{ id: string; title: string; fromImport: boolean } | null>(null);
+const envModalTarget = ref<{ id: string; title: string; fromImport: boolean; installed?: string[] } | null>(null);
 const deleteTarget = ref<{ id: string; title: string } | null>(null);
 
 const PAGE_SIZE = 5;
@@ -151,7 +151,7 @@ async function handleClone() {
     gitUrl.value = "";
     gitToken.value = "";
     cloneOpen.value = false;
-    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true };
+    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true, installed: summary.installed_plugins };
   } catch (err) {
     toast.show(`Clone failed: ${(err as Error).message}`, "err");
   } finally {
@@ -166,7 +166,7 @@ async function handleBundleChange(ev: Event) {
   importing.value = true;
   try {
     const summary = await courses.importBundleFile(file);
-    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true };
+    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true, installed: summary.installed_plugins };
   } catch (err) {
     toast.show(`Import failed: ${(err as Error).message}`, "err");
   } finally {
@@ -457,6 +457,7 @@ onUnmounted(() => {
       :course-id="envModalTarget?.id || ''"
       :course-title="envModalTarget?.title"
       :from-import="envModalTarget?.fromImport"
+      :installed-plugins="envModalTarget?.installed"
       @close="envModalTarget = null"
       @open-course="(id) => { envModalTarget = null; openOverview(id); }"
     />

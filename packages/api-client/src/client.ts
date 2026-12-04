@@ -1,5 +1,6 @@
 import type {
   ActivityResponse,
+  ImportCourseResponse,
   CourseBoardResponse,
   CourseKit,
   CreateCourseRequest,
@@ -135,21 +136,21 @@ export class B2CourseClient {
     return this.request(`/api/v1/courses/${encodeURIComponent(courseId)}/ledger`);
   }
 
-  importCourseGit(body: ImportGitRequest): Promise<CourseSummary> {
+  importCourseGit(body: ImportGitRequest): Promise<ImportCourseResponse> {
     return this.request("/api/v1/courses/import/git", {
       method: "POST",
       body: JSON.stringify(body),
     });
   }
 
-  importCourseBundle(body: ImportBundleRequest): Promise<CourseSummary> {
+  importCourseBundle(body: ImportBundleRequest): Promise<ImportCourseResponse> {
     return this.request("/api/v1/courses/import/bundle", {
       method: "POST",
       body: JSON.stringify(body),
     });
   }
 
-  async importCourseBundleFile(file: Blob): Promise<CourseSummary> {
+  async importCourseBundleFile(file: Blob): Promise<ImportCourseResponse> {
     const res = await fetch(`${this.baseUrl}/api/v1/courses/import/bundle`, {
       method: "POST",
       headers: { "Content-Type": "application/octet-stream" },
@@ -169,7 +170,7 @@ export class B2CourseClient {
         body.error?.details
       );
     }
-    return (await res.json()) as CourseSummary;
+    return (await res.json()) as ImportCourseResponse;
   }
 
   getCourseExportUrl(courseId: string): string {
