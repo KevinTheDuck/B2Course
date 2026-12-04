@@ -1,0 +1,64 @@
+{
+  "id": "cpp-runner",
+  "name": "C++23 Dual-Mode Runner",
+  "version": "0.1.0",
+  "description": "Compiles, runs, and tests multi-file C++23 exercises in both C++23 Modules (import std;) and classic #include Headers modes.",
+  "capabilities": [
+    "runner",
+    "env-manager",
+    "course-kit"
+  ],
+  "backend": {
+    "command": [
+      "python3",
+      "backend/runner.py"
+    ],
+    "protocol": "json-rpc-stdio",
+    "timeout_ms": 60000
+  },
+  "runner": {
+    "language": "cpp",
+    "profiles": [
+      "modules",
+      "headers"
+    ],
+    "default_profile": "modules"
+  },
+  "kit": {
+    "name": "C++ book",
+    "description": "C++23 lessons with dual-profile (modules + headers) compile-and-test labs.",
+    "language": "cpp",
+    "course_description": "Interactive course built from a C++ book: the book's text, step by step, with quick checks and C++ labs.",
+    "plugins": [
+      "cpp-runner",
+      "interview-drill"
+    ],
+    "runner_profiles": [
+      "modules",
+      "headers"
+    ],
+    "environment": {
+      "runner": "cpp-runner",
+      "sandbox": "auto",
+      "toolchains": [
+        {
+          "id": "cpp23",
+          "required": true,
+          "min_version": "14",
+          "notes": "GCC 14+ (or Clang 18+ for headers profile) with C++23 support"
+        }
+      ],
+      "libraries": [],
+      "notes": "Isolated std module cache; runs inside bwrap/rlimit sandbox."
+    },
+    "requirements": {
+      "difficulty_tiers": [
+        "easy",
+        "medium",
+        "challenging"
+      ],
+      "checkpoint_per_step": true,
+      "lint_pdf_artifacts": true
+    }
+  }
+}

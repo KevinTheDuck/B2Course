@@ -1,0 +1,11 @@
+{
+  "id": "condensed-style",
+  "name": "Condensed (complete)",
+  "version": "0.1.0",
+  "description": "Fewer words, nothing left out: every concept, example, listing and caveat stays, in order.",
+  "capabilities": [
+    "authoring-hook",
+    "authoring-style-override"
+  ],
+  "authoring_prompt": "WRITING STYLE: CONDENSED BUT COMPLETE (enabled by the condensed-style plugin).\nRewrite the book in fewer words while keeping EVERYTHING it teaches, inline and in the book's order.\nKeep (never drop):\n- Every concept, definition, rule, exception, edge case, caveat, and the author's reasoning (\"why\").\n- Every code listing that demonstrates something (you may remove boilerplate comments, never the code that shows the point), every table, every NOTE/WARNING/TIP, every end-of-chapter exercise.\n- Exact names, numbers, version notes, and terminology from the book.\nCut only:\n- Repetition, filler, throat-clearing transitions, and anecdotes that teach nothing.\n- Cross-references like \"as we'll see in Chapter 9\" unless they change what the reader must do now.\nHow to write:\n- Short, direct sentences; bullet lists for enumerations; one idea per paragraph.\n- Aim for about 50-65% of the source's word count. Shorter is wrong if anything taught is lost.\n- Never add facts, opinions, or examples that are not in the book. Every statement must be traceable to the source text.\n- Keep the book's section structure: one or more :::step per book section, titled after the section.\nSelf-check before finishing: walk the source section by section and confirm each concept, listing, table, and caveat appears in your text."
+}

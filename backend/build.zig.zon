@@ -1,0 +1,12 @@
+.{
+    .name = .b2course,
+    .version = "0.1.0",
+    .fingerprint = 0x6f4c02ceb7110233,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+    },
+}

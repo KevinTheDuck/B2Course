@@ -1,0 +1,63 @@
+{
+  "id": "go-runner",
+  "name": "Go Runner",
+  "version": "0.1.0",
+  "description": "Runs and tests Go exercises with the local Go toolchain (go run / go test). Offline: standard library only, no module downloads.",
+  "capabilities": [
+    "runner",
+    "env-manager",
+    "course-kit"
+  ],
+  "backend": {
+    "command": [
+      "python3",
+      "backend/runner.py"
+    ],
+    "protocol": "json-rpc-stdio",
+    "timeout_ms": 120000
+  },
+  "runner": {
+    "language": "go",
+    "profiles": [
+      "default"
+    ],
+    "default_profile": "default",
+    "verification": "solution-passes-starter-fails"
+  },
+  "kit": {
+    "name": "Go book",
+    "description": "Go lessons with runnable code, quick checks, and go-test labs.",
+    "language": "go",
+    "course_description": "Interactive course built from a Go book: the book's text, step by step, with quick checks and Go labs.",
+    "plugins": [
+      "go-runner",
+      "interview-drill"
+    ],
+    "runner_profiles": [
+      "default"
+    ],
+    "environment": {
+      "runner": "go-runner",
+      "sandbox": "auto",
+      "toolchains": [
+        {
+          "id": "go",
+          "required": true,
+          "min_version": "1.22",
+          "notes": "Go 1.22+ (standard library only)"
+        }
+      ],
+      "libraries": [],
+      "notes": "Exercises are Go modules tested with go test; no network access."
+    },
+    "requirements": {
+      "difficulty_tiers": [
+        "easy",
+        "medium",
+        "challenging"
+      ],
+      "checkpoint_per_step": true,
+      "lint_pdf_artifacts": true
+    }
+  }
+}

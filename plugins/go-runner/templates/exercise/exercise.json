@@ -1,0 +1,11 @@
+{
+  "id": "{{id}}",
+  "title": "{{title}}",
+  "difficulty": "{{difficulty}}",
+  "runner": "go-runner",
+  "default_profile": "default",
+  "profiles": ["default"],
+  "description": "Describe what the learner must implement.",
+  "concepts": [],
+  "hints": ["First hint", "Second hint"]
+}

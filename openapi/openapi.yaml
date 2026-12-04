@@ -1,0 +1,1870 @@
+openapi: 3.1.0
+info:
+  title: B2Course Local Learning Platform API
+  version: 0.1.0
+  description: >
+    Single-source-of-truth OpenAPI 3.1 contract between the Zig 0.17.1 local backend
+    and the Vue + TypeScript frontend, Plugin SDK, and UI prototype.
+servers:
+  - url: http://127.0.0.1:7420
+    description: Local B2Course server
+tags:
+  - name: System
+  - name: Courses
+  - name: Workspaces
+  - name: Runner
+  - name: Progress
+  - name: Plugins
+  - name: Pipeline
+
+paths:
+  /api/v1/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Health check
+      responses:
+        "200":
+          description: Server healthy
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /api/v1/config:
+    get:
+      tags: [System]
+      operationId: getConfig
+      summary: Get runtime configuration paths and capabilities
+      responses:
+        "200":
+          description: Runtime configuration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppConfigResponse"
+
+  /api/v1/courses:
+    get:
+      tags: [Courses]
+      operationId: listCourses
+      summary: List all installed courses
+      responses:
+        "200":
+          description: List of courses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseListResponse"
+
+  /api/v1/courses/{courseId}:
+    get:
+      tags: [Courses]
+      operationId: getCourse
+      summary: Get course manifest, chapters, plugins, and progress summary
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Course details
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseDetailResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      tags: [Courses]
+      operationId: deleteCourse
+      summary: Delete a course along with its isolated environment, workspaces, and saved progress
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Cleanup summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupResultResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/{courseId}/chapters/{chapterId}:
+    get:
+      tags: [Courses]
+      operationId: getChapter
+      summary: Get parsed steps, interactive blocks, exercises, and raw markdown for a chapter
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - $ref: "#/components/parameters/ChapterId"
+      responses:
+        "200":
+          description: Parsed chapter content
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ChapterDetailResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/{courseId}/ledger:
+    get:
+      tags: [Courses]
+      operationId: getCourseLedger
+      summary: Get the compact conversion ledger for a course
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Course ledger
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseLedger"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/import/git:
+    post:
+      tags: [Courses]
+      operationId: importCourseGit
+      summary: Clone or pull a course repository from Git
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportGitRequest"
+      responses:
+        "200":
+          description: Imported or updated course summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/courses/import/bundle:
+    post:
+      tags: [Courses]
+      operationId: importCourseBundle
+      summary: Import a .b2c zip course bundle from local file path or raw zip body
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImportBundleRequest"
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "200":
+          description: Imported course summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseSummary"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/courses/{courseId}/export:
+    get:
+      tags: [Courses]
+      operationId: exportCourseBundle
+      summary: Export a course directory as a .b2c zip archive
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Binary .b2c archive
+          content:
+            application/zip:
+              schema:
+                type: string
+                format: binary
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/{courseId}/environment:
+    get:
+      tags: [Courses]
+      operationId: getCourseEnvironment
+      summary: Check course dependencies, toolchain readiness, sandbox mode, and isolated storage usage
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Course environment status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseEnvironmentStatus"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/{courseId}/environment/setup:
+    post:
+      tags: [Courses]
+      operationId: setupCourseEnvironment
+      summary: Provision course dependencies, vendor libraries, and prebuilt caches into isolated data/envs/<courseId>
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Setup result with provisioning logs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EnvironmentSetupResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/courses/{courseId}/environment/cleanup:
+    post:
+      tags: [Courses]
+      operationId: cleanupCourseEnvironment
+      summary: Clean isolated course environment caches (and optionally exercise workspaces)
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EnvironmentCleanupRequest"
+      responses:
+        "200":
+          description: Cleanup result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CleanupResultResponse"
+
+  /api/v1/workspaces:
+    post:
+      tags: [Workspaces]
+      operationId: ensureWorkspace
+      summary: Create or open a learner exercise workspace on disk
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWorkspaceRequest"
+      responses:
+        "200":
+          description: Workspace metadata and initial file tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/workspaces/{workspaceId}/files:
+    get:
+      tags: [Workspaces]
+      operationId: listWorkspaceFiles
+      summary: List recursive file tree in a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: File tree entries
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceFileTreeResponse"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/workspaces/{workspaceId}/file:
+    get:
+      tags: [Workspaces]
+      operationId: readWorkspaceFile
+      summary: Read a file from a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: File contents
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceFileContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    put:
+      tags: [Workspaces]
+      operationId: writeWorkspaceFile
+      summary: Create or update a file inside a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WriteWorkspaceFileRequest"
+      responses:
+        "200":
+          description: Updated file metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceFileContent"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+    delete:
+      tags: [Workspaces]
+      operationId: deleteWorkspaceFile
+      summary: Delete a file or directory inside a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/workspaces/{workspaceId}/mkdir:
+    post:
+      tags: [Workspaces]
+      operationId: mkdirWorkspace
+      summary: Create a directory inside a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MkdirWorkspaceRequest"
+      responses:
+        "200":
+          description: Directory created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/workspaces/{workspaceId}/rename:
+    post:
+      tags: [Workspaces]
+      operationId: renameWorkspaceEntry
+      summary: Rename or move a file or directory inside a learner workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RenameWorkspaceRequest"
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /api/v1/workspaces/{workspaceId}/reset:
+    post:
+      tags: [Workspaces]
+      operationId: resetWorkspace
+      summary: Reset a learner workspace back to the exercise starter files
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: Workspace reset with refreshed file tree
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceResponse"
+
+  /api/v1/workspaces/{workspaceId}/events:
+    get:
+      tags: [Workspaces]
+      operationId: streamWorkspaceEvents
+      summary: SSE stream notifying when external tools (e.g. Neovim) change workspace files
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      responses:
+        "200":
+          description: text/event-stream of workspace file snapshots/changes
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /api/v1/workspaces/{workspaceId}/run:
+    post:
+      tags: [Runner]
+      operationId: runWorkspace
+      summary: Compile and run the workspace program without grading tests
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerInvokeRequest"
+      responses:
+        "200":
+          description: Execution result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunnerExecutionResult"
+
+  /api/v1/workspaces/{workspaceId}/test:
+    post:
+      tags: [Runner]
+      operationId: testWorkspace
+      summary: Compile and run the automated test suite against the workspace
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerInvokeRequest"
+      responses:
+        "200":
+          description: Test execution result with structured diagnostics and test cases
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunnerExecutionResult"
+
+  /api/v1/progress/{courseId}:
+    get:
+      tags: [Progress]
+      operationId: getCourseProgress
+      summary: Get all learner progress, check results, unlocked hints, interview attempts, and notes
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Course progress snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseProgressResponse"
+
+  /api/v1/progress/{courseId}/steps/{stepId}:
+    put:
+      tags: [Progress]
+      operationId: updateStepProgress
+      summary: Mark a lesson step completed or incomplete
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: stepId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateStepProgressRequest"
+      responses:
+        "200":
+          description: Step progress updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StepProgressItem"
+
+  /api/v1/progress/{courseId}/checks/{checkId}:
+    post:
+      tags: [Progress]
+      operationId: submitCheckAttempt
+      summary: Submit an answer to an inline micro-check and receive grading + explanation
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: checkId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitCheckRequest"
+      responses:
+        "200":
+          description: Check grading result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmitCheckResponse"
+
+  /api/v1/progress/{courseId}/exercises/{exerciseId}/hint:
+    post:
+      tags: [Progress]
+      operationId: unlockExerciseHint
+      summary: Unlock the next hint level or solution for an exercise
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: exerciseId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UnlockHintRequest"
+      responses:
+        "200":
+          description: Unlocked hint or solution files
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/UnlockHintResponse"
+
+  /api/v1/progress/{courseId}/interviews/{drillId}:
+    post:
+      tags: [Progress]
+      operationId: submitInterviewAttempt
+      summary: Save theory interview answer, checked rubric items, and confidence score
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: drillId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmitInterviewRequest"
+      responses:
+        "200":
+          description: Saved interview drill attempt
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InterviewAttemptItem"
+
+  /api/v1/progress/{courseId}/notes/{stepId}:
+    put:
+      tags: [Progress]
+      operationId: saveStepNote
+      summary: Save learner markdown notes for a lesson step
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: stepId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SaveNoteRequest"
+      responses:
+        "200":
+          description: Saved note
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StepNoteItem"
+
+  /api/v1/plugins:
+    get:
+      tags: [Plugins]
+      operationId: listPlugins
+      summary: List all installed plugins, capabilities, frontend assets, and runner profiles
+      responses:
+        "200":
+          description: Installed plugins
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PluginListResponse"
+
+  /api/v1/plugins/{pluginId}/assets/{assetPath}:
+    get:
+      tags: [Plugins]
+      operationId: getPluginAsset
+      summary: Serve static frontend ES module or CSS assets for a plugin
+      parameters:
+        - $ref: "#/components/parameters/PluginId"
+        - name: assetPath
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Static asset bytes
+          content:
+            application/javascript:
+              schema:
+                type: string
+            text/css:
+              schema:
+                type: string
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/plugins/{pluginId}/rpc:
+    post:
+      tags: [Plugins]
+      operationId: callPluginRpc
+      summary: Proxy a JSON-RPC 2.0 call to a plugin's backend process
+      parameters:
+        - $ref: "#/components/parameters/PluginId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PluginRpcRequest"
+      responses:
+        "200":
+          description: JSON-RPC result payload
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PluginRpcResponse"
+
+  /api/v1/plugins/{pluginId}/state/{stateKey}:
+    get:
+      tags: [Plugins]
+      operationId: getPluginState
+      summary: Load persisted plugin key-value JSON state
+      parameters:
+        - $ref: "#/components/parameters/PluginId"
+        - name: stateKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Stored JSON state or null
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PluginStateResponse"
+    put:
+      tags: [Plugins]
+      operationId: putPluginState
+      summary: Persist plugin key-value JSON state
+      parameters:
+        - $ref: "#/components/parameters/PluginId"
+        - name: stateKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                value: {}
+      responses:
+        "200":
+          description: Updated state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PluginStateResponse"
+
+  /api/v1/pipeline/books:
+    get:
+      tags: [Pipeline]
+      operationId: listIngestedBooks
+      summary: List all deterministically ingested books in sources_dir
+      responses:
+        "200":
+          description: List of ingested books
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IngestedBookListResponse"
+
+  /api/v1/pipeline/ingest:
+    post:
+      tags: [Pipeline]
+      operationId: ingestBook
+      summary: Deterministically extract TOC and section slices from a local PDF or Markdown book
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IngestBookRequest"
+      responses:
+        "200":
+          description: Book index generated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookIndex"
+
+  /api/v1/pipeline/books/{bookId}:
+    get:
+      tags: [Pipeline]
+      operationId: getBookIndex
+      summary: Get book index and section slices for a previously ingested book
+      parameters:
+        - name: bookId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Book index
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BookIndex"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/pipeline/jobs:
+    get:
+      tags: [Pipeline]
+      operationId: listPipelineJobs
+      summary: List recent book-to-course agent conversion jobs
+      responses:
+        "200":
+          description: Job list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineJobListResponse"
+    post:
+      tags: [Pipeline]
+      operationId: startPipelineJob
+      summary: Launch an in-app Claude Code or Codex CLI agent to convert book slices sequentially
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartPipelineJobRequest"
+      responses:
+        "200":
+          description: Started job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineJob"
+
+  /api/v1/pipeline/jobs/{jobId}:
+    get:
+      tags: [Pipeline]
+      operationId: getPipelineJob
+      summary: Get status and logs for a conversion job
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineJob"
+
+  /api/v1/pipeline/jobs/{jobId}/cancel:
+    post:
+      tags: [Pipeline]
+      operationId: cancelPipelineJob
+      summary: Cancel a running agent conversion job
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Cancelled job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PipelineJob"
+
+  /api/v1/pipeline/jobs/{jobId}/events:
+    get:
+      tags: [Pipeline]
+      operationId: streamPipelineJobEvents
+      summary: SSE stream of live agent conversion logs and slice completions
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: text/event-stream of PipelineJobEvent payloads
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+components:
+  parameters:
+    CourseId:
+      name: courseId
+      in: path
+      required: true
+      schema:
+        type: string
+    ChapterId:
+      name: chapterId
+      in: path
+      required: true
+      schema:
+        type: string
+    WorkspaceId:
+      name: workspaceId
+      in: path
+      required: true
+      schema:
+        type: string
+    PluginId:
+      name: pluginId
+      in: path
+      required: true
+      schema:
+        type: string
+    JobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: string
+
+    OkResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+
+    HealthResponse:
+      type: object
+      required: [status, version, os]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        version:
+          type: string
+        os:
+          type: string
+
+    AppConfigResponse:
+      type: object
+      required: [courses_dir, plugins_dir, sources_dir, data_dir, host, port]
+      properties:
+        courses_dir:
+          type: string
+        plugins_dir:
+          type: string
+        sources_dir:
+          type: string
+        data_dir:
+          type: string
+        host:
+          type: string
+        port:
+          type: integer
+
+    CourseSummary:
+      type: object
+      required: [id, title, description, version, chapter_count, plugins]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        subtitle:
+          type: string
+        description:
+          type: string
+        author:
+          type: string
+        language:
+          type: string
+        version:
+          type: string
+        chapter_count:
+          type: integer
+        plugins:
+          type: array
+          items:
+            type: string
+        runner_profiles:
+          type: array
+          items:
+            type: string
+
+    CourseListResponse:
+      type: object
+      required: [courses]
+      properties:
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseSummary"
+
+    ChapterSummary:
+      type: object
+      required: [id, number, title, estimated_minutes, step_count, exercise_count]
+      properties:
+        id:
+          type: string
+        number:
+          type: integer
+        title:
+          type: string
+        part:
+          type: string
+        summary:
+          type: string
+        estimated_minutes:
+          type: integer
+        step_count:
+          type: integer
+        exercise_count:
+          type: integer
+
+    CourseDetailResponse:
+      type: object
+      required: [course, chapters]
+      properties:
+        course:
+          $ref: "#/components/schemas/CourseSummary"
+        chapters:
+          type: array
+          items:
+            $ref: "#/components/schemas/ChapterSummary"
+
+    ChapterDetailResponse:
+      type: object
+      required: [course_id, chapter, steps, exercises, raw_markdown]
+      properties:
+        course_id:
+          type: string
+        chapter:
+          $ref: "#/components/schemas/ChapterSummary"
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/LessonStep"
+        exercises:
+          type: array
+          items:
+            $ref: "#/components/schemas/ExerciseManifest"
+        raw_markdown:
+          type: string
+
+    LessonStep:
+      type: object
+      required: [id, title, minutes, blocks]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        minutes:
+          type: integer
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/LessonBlock"
+
+    LessonBlock:
+      type: object
+      required: [kind]
+      properties:
+        kind:
+          type: string
+          enum: [markdown, diagram, check, exercise, plugin]
+        markdown:
+          type: string
+        diagram:
+          $ref: "#/components/schemas/DiagramBlock"
+        check:
+          $ref: "#/components/schemas/CheckBlock"
+        exercise_ref:
+          $ref: "#/components/schemas/ExerciseRefBlock"
+        plugin_block:
+          $ref: "#/components/schemas/PluginBlock"
+
+    DiagramBlock:
+      type: object
+      required: [diagram_type, caption, reason, content]
+      properties:
+        diagram_type:
+          type: string
+          enum: [mermaid, svg]
+        caption:
+          type: string
+        reason:
+          type: string
+        content:
+          type: string
+
+    CheckBlock:
+      type: object
+      required: [id, check_kind, prompt, explanation]
+      properties:
+        id:
+          type: string
+        check_kind:
+          type: string
+          enum: [predict-output, spot-bug, concept-mcq]
+        prompt:
+          type: string
+        code:
+          type: string
+        language:
+          type: string
+        options:
+          type: array
+          items:
+            type: string
+        correct_index:
+          type: integer
+        expected_answer:
+          type: string
+        explanation:
+          type: string
+
+    ExerciseRefBlock:
+      type: object
+      required: [id, difficulty, path]
+      properties:
+        id:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, challenging]
+        path:
+          type: string
+
+    PluginBlock:
+      type: object
+      required: [plugin_id, block_type, id, payload]
+      properties:
+        plugin_id:
+          type: string
+        block_type:
+          type: string
+        id:
+          type: string
+        difficulty:
+          type: string
+        payload:
+          type: object
+          additionalProperties: true
+
+    ExerciseManifest:
+      type: object
+      required: [id, title, difficulty, runner, hints]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        difficulty:
+          type: string
+          enum: [easy, medium, challenging]
+        runner:
+          type: string
+        default_profile:
+          type: string
+        profiles:
+          type: array
+          items:
+            type: string
+        description:
+          type: string
+        concepts:
+          type: array
+          items:
+            type: string
+        hints:
+          type: array
+          items:
+            type: string
+        starter_files:
+          type: array
+          items:
+            type: string
+
+    CourseLedger:
+      type: object
+      required: [course_id, concepts_introduced, syntax_and_apis_allowed, running_examples, chapter_summaries]
+      properties:
+        course_id:
+          type: string
+        concepts_introduced:
+          type: array
+          items:
+            type: string
+        syntax_and_apis_allowed:
+          type: array
+          items:
+            type: string
+        running_examples:
+          type: array
+          items:
+            type: string
+        chapter_summaries:
+          type: array
+          items:
+            type: object
+            required: [chapter_id, summary]
+            properties:
+              chapter_id:
+                type: string
+              summary:
+                type: string
+
+    ImportGitRequest:
+      type: object
+      required: [repo_url]
+      properties:
+        repo_url:
+          type: string
+        course_id:
+          type: string
+        branch:
+          type: string
+
+    ImportBundleRequest:
+      type: object
+      required: [bundle_path]
+      properties:
+        bundle_path:
+          type: string
+
+    CreateWorkspaceRequest:
+      type: object
+      required: [course_id, chapter_id, exercise_id]
+      properties:
+        course_id:
+          type: string
+        chapter_id:
+          type: string
+        exercise_id:
+          type: string
+
+    WorkspaceFileNode:
+      type: object
+      required: [path, name, is_dir, size]
+      properties:
+        path:
+          type: string
+        name:
+          type: string
+        is_dir:
+          type: boolean
+        size:
+          type: integer
+
+    WorkspaceResponse:
+      type: object
+      required: [workspace_id, disk_path, course_id, chapter_id, exercise_id, files]
+      properties:
+        workspace_id:
+          type: string
+        disk_path:
+          type: string
+        course_id:
+          type: string
+        chapter_id:
+          type: string
+        exercise_id:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceFileNode"
+
+    WorkspaceFileTreeResponse:
+      type: object
+      required: [workspace_id, files]
+      properties:
+        workspace_id:
+          type: string
+        files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceFileNode"
+
+    WorkspaceFileContent:
+      type: object
+      required: [path, content, size]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+        size:
+          type: integer
+
+    WriteWorkspaceFileRequest:
+      type: object
+      required: [path, content]
+      properties:
+        path:
+          type: string
+        content:
+          type: string
+
+    MkdirWorkspaceRequest:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+
+    RenameWorkspaceRequest:
+      type: object
+      required: [from_path, to_path]
+      properties:
+        from_path:
+          type: string
+        to_path:
+          type: string
+
+    RunnerInvokeRequest:
+      type: object
+      properties:
+        profile:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+        stdin:
+          type: string
+
+    CompileDiagnostic:
+      type: object
+      required: [file, line, column, severity, message]
+      properties:
+        file:
+          type: string
+        line:
+          type: integer
+        column:
+          type: integer
+        severity:
+          type: string
+          enum: [error, warning, note]
+        message:
+          type: string
+
+    TestCaseResult:
+      type: object
+      required: [name, passed, message]
+      properties:
+        name:
+          type: string
+        passed:
+          type: boolean
+        message:
+          type: string
+
+    RunnerExecutionResult:
+      type: object
+      required: [status, passed, profile, compile_exit_code, run_exit_code, duration_ms, stdout, stderr, compile_diagnostics, test_cases]
+      properties:
+        status:
+          type: string
+          enum: [passed, failed, compile_error, timeout, runner_error]
+        passed:
+          type: boolean
+        profile:
+          type: string
+        compile_exit_code:
+          type: integer
+        run_exit_code:
+          type: integer
+        duration_ms:
+          type: integer
+        sandbox_mode:
+          type: string
+        stdout:
+          type: string
+        stderr:
+          type: string
+        compile_diagnostics:
+          type: array
+          items:
+            $ref: "#/components/schemas/CompileDiagnostic"
+        test_cases:
+          type: array
+          items:
+            $ref: "#/components/schemas/TestCaseResult"
+
+    EnvironmentCheckItem:
+      type: object
+      required: [id, label, status, detail]
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+        status:
+          type: string
+        detail:
+          type: string
+
+    CourseEnvironmentStatus:
+      type: object
+      required: [course_id, ready, runner_plugin, sandbox_mode, env_dir, env_disk_bytes, workspace_disk_bytes, notes, missing_plugins, items, actions_needed]
+      properties:
+        course_id:
+          type: string
+        ready:
+          type: boolean
+        runner_plugin:
+          type: string
+        sandbox_mode:
+          type: string
+        env_dir:
+          type: string
+        env_disk_bytes:
+          type: integer
+        workspace_disk_bytes:
+          type: integer
+        notes:
+          type: string
+        missing_plugins:
+          type: array
+          items:
+            type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EnvironmentCheckItem"
+        actions_needed:
+          type: array
+          items:
+            type: string
+
+    EnvironmentSetupResponse:
+      allOf:
+        - $ref: "#/components/schemas/CourseEnvironmentStatus"
+        - type: object
+          properties:
+            logs:
+              type: array
+              items:
+                type: string
+
+    EnvironmentCleanupRequest:
+      type: object
+      properties:
+        include_workspaces:
+          type: boolean
+
+    CleanupResultResponse:
+      type: object
+      required: [ok, course_id, freed_bytes, removed_paths]
+      properties:
+        ok:
+          type: boolean
+        course_id:
+          type: string
+        freed_bytes:
+          type: integer
+        removed_paths:
+          type: array
+          items:
+            type: string
+
+    StepProgressItem:
+      type: object
+      required: [step_id, completed, updated_at]
+      properties:
+        step_id:
+          type: string
+        completed:
+          type: boolean
+        updated_at:
+          type: string
+
+    UpdateStepProgressRequest:
+      type: object
+      required: [completed]
+      properties:
+        completed:
+          type: boolean
+
+    SubmitCheckRequest:
+      type: object
+      required: [chapter_id]
+      properties:
+        chapter_id:
+          type: string
+        selected_index:
+          type: integer
+        answer_text:
+          type: string
+
+    SubmitCheckResponse:
+      type: object
+      required: [check_id, passed, explanation]
+      properties:
+        check_id:
+          type: string
+        passed:
+          type: boolean
+        explanation:
+          type: string
+
+    UnlockHintRequest:
+      type: object
+      required: [chapter_id, level]
+      properties:
+        chapter_id:
+          type: string
+        level:
+          type: integer
+
+    UnlockHintResponse:
+      type: object
+      required: [exercise_id, unlocked_level, hints, solution_files]
+      properties:
+        exercise_id:
+          type: string
+        unlocked_level:
+          type: integer
+        hints:
+          type: array
+          items:
+            type: string
+        solution_files:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkspaceFileContent"
+
+    SubmitInterviewRequest:
+      type: object
+      required: [chapter_id, answer_text, checked_rubric_indices, confidence]
+      properties:
+        chapter_id:
+          type: string
+        answer_text:
+          type: string
+        checked_rubric_indices:
+          type: array
+          items:
+            type: integer
+        confidence:
+          type: integer
+          minimum: 1
+          maximum: 5
+
+    InterviewAttemptItem:
+      type: object
+      required: [drill_id, chapter_id, answer_text, checked_rubric_indices, confidence, updated_at]
+      properties:
+        drill_id:
+          type: string
+        chapter_id:
+          type: string
+        answer_text:
+          type: string
+        checked_rubric_indices:
+          type: array
+          items:
+            type: integer
+        confidence:
+          type: integer
+        updated_at:
+          type: string
+
+    SaveNoteRequest:
+      type: object
+      required: [content]
+      properties:
+        content:
+          type: string
+
+    StepNoteItem:
+      type: object
+      required: [step_id, content, updated_at]
+      properties:
+        step_id:
+          type: string
+        content:
+          type: string
+        updated_at:
+          type: string
+
+    CourseProgressResponse:
+      type: object
+      required: [course_id, steps, checks, exercise_passes, hints, interviews, notes]
+      properties:
+        course_id:
+          type: string
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepProgressItem"
+        checks:
+          type: array
+          items:
+            type: object
+            required: [check_id, passed, updated_at]
+            properties:
+              check_id:
+                type: string
+              passed:
+                type: boolean
+              updated_at:
+                type: string
+        exercise_passes:
+          type: array
+          items:
+            type: object
+            required: [exercise_id, passed, profile, updated_at]
+            properties:
+              exercise_id:
+                type: string
+              passed:
+                type: boolean
+              profile:
+                type: string
+              updated_at:
+                type: string
+        hints:
+          type: array
+          items:
+            type: object
+            required: [exercise_id, unlocked_level]
+            properties:
+              exercise_id:
+                type: string
+              unlocked_level:
+                type: integer
+        interviews:
+          type: array
+          items:
+            $ref: "#/components/schemas/InterviewAttemptItem"
+        notes:
+          type: array
+          items:
+            $ref: "#/components/schemas/StepNoteItem"
+
+    PluginManifest:
+      type: object
+      required: [id, name, version, description, capabilities]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        version:
+          type: string
+        description:
+          type: string
+        capabilities:
+          type: array
+          items:
+            type: string
+            enum: [runner, lesson-block, workspace-pane, vim-commands, authoring-hook]
+        frontend:
+          type: object
+          properties:
+            entry:
+              type: string
+            asset_url:
+              type: string
+            styles:
+              type: array
+              items:
+                type: string
+        runner:
+          type: object
+          properties:
+            language:
+              type: string
+            profiles:
+              type: array
+              items:
+                type: string
+            default_profile:
+              type: string
+        blocks:
+          type: array
+          items:
+            type: object
+            required: [type, title]
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+        has_backend_rpc:
+          type: boolean
+        authoring_prompt:
+          type: string
+
+    PluginListResponse:
+      type: object
+      required: [plugins]
+      properties:
+        plugins:
+          type: array
+          items:
+            $ref: "#/components/schemas/PluginManifest"
+
+    PluginRpcRequest:
+      type: object
+      required: [method]
+      properties:
+        method:
+          type: string
+        params:
+          type: object
+          additionalProperties: true
+
+    PluginRpcResponse:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        result:
+          type: object
+          additionalProperties: true
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+
+    IngestBookRequest:
+      type: object
+      required: [source_path, book_id]
+      properties:
+        source_path:
+          type: string
+        book_id:
+          type: string
+        max_pages_per_slice:
+          type: integer
+
+    BookSliceEntry:
+      type: object
+      required: [slice_id, chapter_id, chapter_title, section_title, start_page, end_page, word_count, file_path]
+      properties:
+        slice_id:
+          type: string
+        chapter_id:
+          type: string
+        chapter_title:
+          type: string
+        section_title:
+          type: string
+        part_title:
+          type: string
+        start_page:
+          type: integer
+        end_page:
+          type: integer
+        word_count:
+          type: integer
+        file_path:
+          type: string
+
+    BookIndex:
+      type: object
+      required: [book_id, title, source_path, total_pages, slices]
+      properties:
+        book_id:
+          type: string
+        title:
+          type: string
+        source_path:
+          type: string
+        total_pages:
+          type: integer
+        slices:
+          type: array
+          items:
+            $ref: "#/components/schemas/BookSliceEntry"
+
+    StartPipelineJobRequest:
+      type: object
+      required: [book_id, course_id, provider, model]
+      properties:
+        book_id:
+          type: string
+        course_id:
+          type: string
+        provider:
+          type: string
+          enum: [claude, codex]
+        model:
+          type: string
+        chapter_ids:
+          type: array
+          items:
+            type: string
+        plugins:
+          type: array
+          items:
+            type: string
+
+    PipelineJob:
+      type: object
+      required: [job_id, book_id, course_id, provider, model, status, current_slice, completed_slices, total_slices, logs]
+      properties:
+        job_id:
+          type: string
+        book_id:
+          type: string
+        course_id:
+          type: string
+        provider:
+          type: string
+        model:
+          type: string
+        status:
+          type: string
+          enum: [queued, running, completed, failed, cancelled]
+        current_slice:
+          type: string
+        completed_slices:
+          type: integer
+        total_slices:
+          type: integer
+        logs:
+          type: array
+          items:
+            type: string
+
+    PipelineJobListResponse:
+      type: object
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/PipelineJob"
+
+    PluginStateResponse:
+      type: object
+      required: [plugin_id, key, value]
+      properties:
+        plugin_id:
+          type: string
+        key:
+          type: string
+        value: {}
+
+    IngestedBookSummary:
+      type: object
+      required: [book_id, title, source_path, total_pages, slice_count, chapters]
+      properties:
+        book_id:
+          type: string
+        title:
+          type: string
+        source_path:
+          type: string
+        total_pages:
+          type: integer
+        slice_count:
+          type: integer
+        chapters:
+          type: array
+          items:
+            type: object
+            required: [chapter_id, chapter_title]
+            properties:
+              chapter_id:
+                type: string
+              chapter_title:
+                type: string
+
+    IngestedBookListResponse:
+      type: object
+      required: [books]
+      properties:
+        books:
+          type: array
+          items:
+            $ref: "#/components/schemas/IngestedBookSummary"

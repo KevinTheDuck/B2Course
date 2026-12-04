@@ -1,0 +1,294 @@
+import { defineStore } from "pinia";
+import { computed, reactive, ref, watch } from "vue";
+import { useToastStore } from "@/shared/toast";
+import { getThemePack, isValidThemePack, type ThemePackId } from "./themePacks";
+
+export type ThemeMode = "dark" | "light" | "system";
+export type AccentName = "mono" | "sky" | "lemon" | "rose" | "mint";
+export type UiFont = "outfit" | "inter" | "grotesk" | "system";
+export type CodeFont = "jetbrains" | "plex" | "fira";
+export type DensityMode = "compact" | "comfortable" | "spacious";
+export type RadiusMode = "sharp" | "soft" | "round";
+export type MotionMode = "full" | "reduced";
+export type CursorShape = "block" | "bar";
+export type ReaderMode = "focus" | "full";
+/** Runner profile ids are defined by each course's runner plugin (e.g. "modules", "headers", "local"). */
+export type RunnerProfile = string;
+
+export interface B2CourseSettings {
+  theme: ThemeMode;
+  themePack: ThemePackId;
+  accent: AccentName;
+  hideHeaders: boolean;
+  uiFont: UiFont;
+  uiSize: number;
+  density: DensityMode;
+  radius: RadiusMode;
+  grid: boolean;
+  motion: MotionMode;
+  codeFont: CodeFont;
+  codeSize: number;
+  tabSize: 2 | 4;
+  cursorShape: CursorShape;
+  relNums: boolean;
+  wrap: boolean;
+  vim: boolean;
+  leaderKey: " " | ",";
+  readerDefault: ReaderMode;
+  showMinutes: boolean;
+  autoOpenWs: boolean;
+  diagramReasons: boolean;
+  defaultProfile: RunnerProfile;
+  testOnSave: boolean;
+  apiBase: string;
+}
+
+export const SETTINGS_STORAGE_KEY = "b2course.settings.v1";
+
+export const DEFAULT_SETTINGS: B2CourseSettings = {
+  theme: "dark",
+  themePack: "default",
+  accent: "mono",
+  hideHeaders: false,
+  uiFont: "outfit",
+  uiSize: 14,
+  density: "comfortable",
+  radius: "soft",
+  grid: true,
+  motion: "full",
+  codeFont: "jetbrains",
+  codeSize: 13,
+  tabSize: 2,
+  cursorShape: "block",
+  relNums: false,
+  wrap: false,
+  vim: true,
+  leaderKey: " ",
+  readerDefault: "focus",
+  showMinutes: true,
+  autoOpenWs: false,
+  diagramReasons: true,
+  defaultProfile: "",
+  testOnSave: false,
+  apiBase: "",
+};
+
+function loadSavedSettings(): B2CourseSettings {
+  try {
+    const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const parsed = JSON.parse(raw) as Partial<B2CourseSettings>;
+    const merged = { ...DEFAULT_SETTINGS, ...parsed };
+    if (!isValidThemePack(merged.themePack)) {
+      merged.themePack = "default";
+    }
+    return merged;
+  } catch {
+    return { ...DEFAULT_SETTINGS };
+  }
+}
+
+export const useSettingsStore = defineStore("settings", () => {
+  const toast = useToastStore();
+  const state = reactive<B2CourseSettings>(loadSavedSettings());
+
+  const sysPrefersLight = ref(
+    typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-color-scheme: light)").matches
+  );
+
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    mq.addEventListener("change", (ev) => {
+      sysPrefersLight.value = ev.matches;
+    });
+  }
+
+  const activeThemePack = computed(() => getThemePack(state.themePack));
+
+  const resolvedTheme = computed<"dark" | "light">(() => {
+    if (state.theme === "system") return sysPrefersLight.value ? "light" : "dark";
+    return state.theme;
+  });
+
+  const leaderLabel = computed(() => (state.leaderKey === " " ? "Space" : ","));
+
+  const pluginThemeTokens = computed(() => {
+    const isLight = resolvedTheme.value === "light";
+    const accentColors: Record<AccentName, { bg: string; ink: string }> = {
+      mono: { bg: isLight ? "#0D0D0D" : "#FFFFFF", ink: isLight ? "#FFFFFF" : "#0D0D0D" },
+      sky: { bg: "#6DB5FF", ink: "#04213D" },
+      lemon: { bg: "#FEFA3D", ink: "#1A1A00" },
+      rose: { bg: "#FF5DE7", ink: "#2B0025" },
+      mint: { bg: "#5BE38A", ink: "#03230E" },
+    };
+    const packTokens = activeThemePack.value[resolvedTheme.value]?.pluginTokens;
+    const ac =
+      state.accent === "mono" && packTokens
+        ? { bg: packTokens.accent, ink: packTokens.accentInk }
+        : accentColors[state.accent] || accentColors.mono;
+    const monoFont =
+      state.codeFont === "plex"
+        ? "'IBM Plex Mono', monospace"
+        : state.codeFont === "fira"
+          ? "'Fira Code', monospace"
+          : "'JetBrains Mono', monospace";
+
+    if (packTokens) {
+      return {
+        mode: resolvedTheme.value,
+        ...packTokens,
+        accent: ac.bg,
+        accentInk: ac.ink,
+        monoFont,
+      };
+    }
+
+    return {
+      mode: resolvedTheme.value,
+      bg: isLight ? "#F6F6F4" : "#101010",
+      surface: isLight ? "#FFFFFF" : "#1B1B1B",
+      panel: isLight ? "#FFFFFF" : "#151515",
+      text: isLight ? "#0D0D0D" : "#F2F2F2",
+      muted: isLight ? "#474747" : "#B3B3B3",
+      accent: ac.bg,
+      accentInk: ac.ink,
+      success: isLight ? "#11793B" : "#5BE38A",
+      danger: isLight ? "#BF2536" : "#FF6B78",
+      border: isLight ? "rgba(0,0,0,0.12)" : "rgba(255,255,255,0.12)",
+      monoFont,
+    };
+  });
+
+  watch(
+    [resolvedTheme, () => state.themePack],
+    ([t, packId]) => {
+      if (typeof document !== "undefined") {
+        const pack = getThemePack(packId);
+        const variant = pack[t];
+        document.documentElement.dataset.theme = t;
+        document.documentElement.dataset.themePack = packId;
+        document.body.style.background =
+          variant ? variant.bodyBg : (t === "light" ? "#f2f2f0" : "#0d0d0d");
+      }
+    },
+    { immediate: true }
+  );
+
+  watch(
+    state,
+    (next) => {
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage quota failures
+      }
+    },
+    { deep: true }
+  );
+
+  function resetDefaults() {
+    Object.assign(state, DEFAULT_SETTINGS);
+    toast.show("Settings reset to defaults", "info");
+  }
+
+  function runWithCircleTransition(applyChange: () => void, ev?: MouseEvent) {
+    const doc = document as Document & {
+      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
+    };
+    if (!ev || !doc.startViewTransition || state.motion === "reduced") {
+      applyChange();
+      return;
+    }
+    const x = ev.clientX || window.innerWidth / 2;
+    const y = ev.clientY || window.innerHeight / 2;
+    const r = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
+    );
+    const transition = doc.startViewTransition(applyChange);
+    transition.ready
+      .then(() => {
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
+          {
+            duration: 500,
+            easing: "cubic-bezier(.22,1,.36,1)",
+            pseudoElement: "::view-transition-new(root)",
+          }
+        );
+      })
+      .catch(() => {});
+  }
+
+  function toggleThemeWithTransition(ev?: MouseEvent) {
+    const next: ThemeMode = resolvedTheme.value === "dark" ? "light" : "dark";
+    runWithCircleTransition(() => {
+      state.theme = next;
+    }, ev);
+  }
+
+  function setThemePackWithTransition(id: ThemePackId, ev?: MouseEvent) {
+    runWithCircleTransition(() => {
+      state.themePack = id;
+    }, ev);
+  }
+
+  function toConfigJson() {
+    const uiFontNames: Record<UiFont, string> = {
+      outfit: "Outfit",
+      inter: "Inter",
+      grotesk: "Space Grotesk",
+      system: "System",
+    };
+    const codeFontNames: Record<CodeFont, string> = {
+      jetbrains: "JetBrains Mono",
+      plex: "IBM Plex Mono",
+      fira: "Fira Code",
+    };
+    return {
+      theme: state.theme,
+      theme_pack: state.themePack,
+      accent: state.accent,
+      hide_headers: state.hideHeaders,
+      ui_font_family: uiFontNames[state.uiFont],
+      ui_font_size: state.uiSize,
+      buffer_font_family: codeFontNames[state.codeFont],
+      buffer_font_size: state.codeSize,
+      density: state.density,
+      corner_radius: state.radius,
+      canvas_dot_grid: state.grid,
+      motion: state.motion,
+      tab_size: state.tabSize,
+      cursor_shape: state.cursorShape,
+      relative_line_numbers: state.relNums,
+      soft_wrap: state.wrap,
+      vim_mode: state.vim,
+      leader: state.leaderKey === " " ? "space" : "comma",
+      reader: {
+        default_mode: state.readerDefault,
+        show_estimated_minutes: state.showMinutes,
+        auto_open_workspace: state.autoOpenWs,
+        diagram_reasons: state.diagramReasons,
+      },
+      runner: {
+        default_profile: state.defaultProfile,
+        test_on_save: state.testOnSave,
+        api_base_url: state.apiBase || "(same-origin)",
+      },
+    };
+  }
+
+  return {
+    state,
+    activeThemePack,
+    resolvedTheme,
+    leaderLabel,
+    pluginThemeTokens,
+    resetDefaults,
+    toggleThemeWithTransition,
+    setThemePackWithTransition,
+    toConfigJson,
+  };
+});

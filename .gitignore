@@ -1,0 +1,31 @@
+# Working notes and sample books (kept local)
+docs/
+
+# Courses live in their own repos (e.g. courses/professional-cpp-6e); test courses stay local
+/courses/*
+!/courses/.gitkeep
+
+# Ingested book text (copyrighted source material)
+/sources/*
+!/sources/.gitkeep
+
+# Local app data
+.b2course-data/
+*.db
+*.db-shm
+*.db-wal
+
+# Build output
+dist/
+node_modules/
+zig-out/
+.zig-cache/
+__pycache__/
+*.pyc
+
+# Editor / OS / secrets
+.claude/settings.local.json
+.env
+.env.*
+.DS_Store
+*.swp

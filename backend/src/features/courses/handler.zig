@@ -1,0 +1,261 @@
+const std = @import("std");
+const Allocator = std.mem.Allocator;
+const config_mod = @import("../../core/config.zig");
+const http_server = @import("../../core/http_server.zig");
+const json_util = @import("../../core/json_util.zig");
+const sqlite = @import("../../core/sqlite.zig");
+const zip_util = @import("../../core/zip_util.zig");
+const service = @import("service.zig");
+
+pub fn handleListCourses(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
+    const courses = try service.listCourses(gpa, io, cfg.courses_dir);
+    defer {
+        for (courses) |*c| c.deinit(gpa);
+        gpa.free(courses);
+    }
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    const w = &aw.writer;
+    try w.writeAll("{\"courses\":[");
+    for (courses, 0..) |c, i| {
+        if (i > 0) try w.writeByte(',');
+        try c.writeJson(w);
+    }
+    try w.writeAll("]}");
+    try http_server.sendJson(req, .ok, aw.writer.buffered());
+}
+
+pub fn handleGetCourse(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8, req: *std.http.Server.Request) !void {
+    var detail = service.getCourseDetail(gpa, io, cfg.courses_dir, course_id) catch |err| switch (err) {
+        error.CourseNotFound => {
+            try http_server.sendError(gpa, req, .not_found, "COURSE_NOT_FOUND", "Course not found", course_id);
+            return;
+        },
+        else => {
+            try http_server.sendError(gpa, req, .bad_request, "COURSE_LOAD_ERROR", @errorName(err), course_id);
+            return;
+        },
+    };
+    defer detail.deinit(gpa);
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    const w = &aw.writer;
+    try w.writeAll("{\"course\":");
+    try detail.summary.writeJson(w);
+    try w.writeAll(",\"chapters\":[");
+    for (detail.chapters, 0..) |ch, i| {
+        if (i > 0) try w.writeByte(',');
+        try ch.writeJson(w);
+    }
+    try w.writeAll("]}");
+    try http_server.sendJson(req, .ok, aw.writer.buffered());
+}
+
+pub fn handleGetChapter(
+    gpa: Allocator,
+    io: std.Io,
+    cfg: config_mod.AppConfig,
+    course_id: []const u8,
+    chapter_id: []const u8,
+    req: *std.http.Server.Request,
+) !void {
+    var detail = service.getChapterDetail(gpa, io, cfg.courses_dir, course_id, chapter_id) catch |err| switch (err) {
+        error.CourseNotFound, error.ChapterNotFound, error.LessonNotFound => {
+            try http_server.sendError(gpa, req, .not_found, "CHAPTER_NOT_FOUND", @errorName(err), chapter_id);
+            return;
+        },
+        else => {
+            try http_server.sendError(gpa, req, .bad_request, "CHAPTER_PARSE_ERROR", @errorName(err), chapter_id);
+            return;
+        },
+    };
+    defer detail.deinit(gpa);
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    const w = &aw.writer;
+    try w.writeAll("{\"course_id\":");
+    try json_util.writeJsonString(w, detail.course_id);
+    try w.writeAll(",\"chapter\":");
+    try detail.summary.writeJson(w);
+    try w.writeAll(",\"steps\":[");
+    for (detail.parsed.steps, 0..) |s, i| {
+        if (i > 0) try w.writeByte(',');
+        try s.writeJson(w);
+    }
+    try w.writeAll("],\"exercises\":[");
+    for (detail.exercises, 0..) |ex, i| {
+        if (i > 0) try w.writeByte(',');
+        try ex.writeJson(w);
+    }
+    try w.writeAll("],\"raw_markdown\":");
+    try json_util.writeJsonString(w, detail.raw_markdown);
+    try w.writeByte('}');
+
+    try http_server.sendJson(req, .ok, aw.writer.buffered());
+}
+
+pub fn handleGetLedger(
+    gpa: Allocator,
+    io: std.Io,
+    cfg: config_mod.AppConfig,
+    course_id: []const u8,
+    req: *std.http.Server.Request,
+) !void {
+    if (!service.isSafeId(course_id)) {
+        try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null);
+        return;
+    }
+    const ledger_path = try std.fs.path.join(gpa, &.{ cfg.courses_dir, course_id, "ledger.json" });
+    defer gpa.free(ledger_path);
+
+    const raw = std.Io.Dir.cwd().readFileAlloc(io, ledger_path, gpa, .limited(2 * 1024 * 1024)) catch {
+        try http_server.sendError(gpa, req, .not_found, "LEDGER_NOT_FOUND", "Course ledger not found", course_id);
+        return;
+    };
+    defer gpa.free(raw);
+    try http_server.sendJson(req, .ok, raw);
+}
+
+pub fn handleImportGit(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
+    const body = try http_server.readRequestBody(gpa, req, 256 * 1024);
+    defer gpa.free(body);
+
+    var parsed = std.json.parseFromSlice(std.json.Value, gpa, body, .{}) catch {
+        try http_server.sendError(gpa, req, .bad_request, "INVALID_JSON", "Malformed JSON", null);
+        return;
+    };
+    defer parsed.deinit();
+
+    const repo_url = json_util.getObjString(parsed.value, "repo_url") orelse {
+        try http_server.sendError(gpa, req, .bad_request, "MISSING_REPO_URL", "Missing repo_url", null);
+        return;
+    };
+    const course_id = json_util.getObjString(parsed.value, "course_id");
+    const branch = json_util.getObjString(parsed.value, "branch");
+
+    // Optional personal access token for private repos: used for this request only, never stored.
+    const token = json_util.getObjString(parsed.value, "access_token") orelse "";
+    var summary = service.importCourseFromGit(gpa, io, cfg.courses_dir, repo_url, course_id, branch, token) catch |err| {
+        const msg: []const u8 = switch (err) {
+            error.GitCloneFailedMaybePrivate => "Clone failed. If the repository is private, add an access token.",
+            error.GitCloneFailed => "Clone failed. Check the URL and that the token can read this repository.",
+            error.GitPullFailed => "Couldn't update the existing copy (git pull failed).",
+            error.GitUnavailable => "Git isn't installed or couldn't start.",
+            error.InvalidCourseId => "The repository name isn't a valid course id.",
+            else => @errorName(err),
+        };
+        try http_server.sendError(gpa, req, .bad_request, "GIT_IMPORT_FAILED", msg, null);
+        return;
+    };
+    defer summary.deinit(gpa);
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    try summary.writeJson(&aw.writer);
+    try http_server.sendJson(req, .ok, aw.writer.buffered());
+}
+
+pub fn handleImportBundle(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
+    const body = try http_server.readRequestBody(gpa, req, 64 * 1024 * 1024);
+    defer gpa.free(body);
+
+    var summary: @import("model.zig").CourseSummary = undefined;
+    if (req.head.content_type != null and std.mem.indexOf(u8, req.head.content_type.?, "application/octet-stream") != null) {
+        const tmp_zip = try std.fs.path.join(gpa, &.{ cfg.data_dir, "upload-bundle.b2c" });
+        defer gpa.free(tmp_zip);
+        try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = tmp_zip, .data = body });
+        defer std.Io.Dir.cwd().deleteFile(io, tmp_zip) catch {};
+        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.data_dir, tmp_zip) catch |err| {
+            try http_server.sendError(gpa, req, .bad_request, "BUNDLE_IMPORT_FAILED", @errorName(err), null);
+            return;
+        };
+    } else {
+        var parsed = std.json.parseFromSlice(std.json.Value, gpa, body, .{}) catch {
+            try http_server.sendError(gpa, req, .bad_request, "INVALID_JSON", "Malformed JSON", null);
+            return;
+        };
+        defer parsed.deinit();
+        const bpath = json_util.getObjString(parsed.value, "bundle_path") orelse {
+            try http_server.sendError(gpa, req, .bad_request, "MISSING_BUNDLE_PATH", "Missing bundle_path", null);
+            return;
+        };
+        summary = service.importCourseBundle(gpa, io, cfg.courses_dir, cfg.data_dir, bpath) catch |err| {
+            try http_server.sendError(gpa, req, .bad_request, "BUNDLE_IMPORT_FAILED", @errorName(err), null);
+            return;
+        };
+    }
+    defer summary.deinit(gpa);
+
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+    try summary.writeJson(&aw.writer);
+    try http_server.sendJson(req, .ok, aw.writer.buffered());
+}
+
+pub fn handleExportCourse(
+    gpa: Allocator,
+    io: std.Io,
+    cfg: config_mod.AppConfig,
+    course_id: []const u8,
+    req: *std.http.Server.Request,
+) !void {
+    if (!service.isSafeId(course_id)) {
+        try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null);
+        return;
+    }
+    const course_dir = try std.fs.path.join(gpa, &.{ cfg.courses_dir, course_id });
+    defer gpa.free(course_dir);
+
+    var d = std.Io.Dir.cwd().openDir(io, course_dir, .{}) catch {
+        try http_server.sendError(gpa, req, .not_found, "COURSE_NOT_FOUND", "Course not found", course_id);
+        return;
+    };
+    d.close(io);
+
+    const out_name = try std.fmt.allocPrint(gpa, "{s}.b2c", .{course_id});
+    defer gpa.free(out_name);
+    const out_zip = try std.fs.path.join(gpa, &.{ cfg.data_dir, out_name });
+    defer gpa.free(out_zip);
+    defer std.Io.Dir.cwd().deleteFile(io, out_zip) catch {};
+
+    try zip_util.packDirectoryToZip(gpa, io, course_dir, out_zip);
+    const bytes = try std.Io.Dir.cwd().readFileAlloc(io, out_zip, gpa, .limited(128 * 1024 * 1024));
+    defer gpa.free(bytes);
+
+    const disp = try std.fmt.allocPrint(gpa, "attachment; filename=\"{s}.b2c\"", .{course_id});
+    defer gpa.free(disp);
+    try http_server.sendBytes(req, .ok, "application/zip", bytes, disp);
+}
+
+pub fn handleDeleteCourse(
+    gpa: Allocator,
+    io: std.Io,
+    cfg: config_mod.AppConfig,
+    db: *sqlite.Db,
+    db_mutex: *std.Io.Mutex,
+    course_id: []const u8,
+    req: *std.http.Server.Request,
+) !void {
+    try db_mutex.lock(io);
+    defer db_mutex.unlock(io);
+
+    const json = service.deleteCourseCompletelyJsonAlloc(gpa, io, cfg, db, course_id) catch |err| switch (err) {
+        error.InvalidCourseId => {
+            try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null);
+            return;
+        },
+        error.CourseNotFound => {
+            try http_server.sendError(gpa, req, .not_found, "COURSE_NOT_FOUND", "Course not found", course_id);
+            return;
+        },
+        else => {
+            try http_server.sendError(gpa, req, .internal_server_error, "COURSE_DELETE_FAILED", @errorName(err), course_id);
+            return;
+        },
+    };
+    defer gpa.free(json);
+    try http_server.sendJson(req, .ok, json);
+}

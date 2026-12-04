@@ -1,0 +1,24 @@
+{
+  "id": "interview-drill",
+  "name": "Theory Interview Drill",
+  "version": "0.1.0",
+  "description": "Reusable deep-theory interview question block with rubric self-check, model answer, and interviewer follow-up traps scoped strictly to concepts taught so far.",
+  "capabilities": ["lesson-block", "authoring-hook"],
+  "frontend": {
+    "entry": "frontend/index.js"
+  },
+  "backend": {
+    "command": ["python3", "backend/validator.py"],
+    "protocol": "json-rpc-stdio",
+    "timeout_ms": 10000
+  },
+  "blocks": [
+    {
+      "type": "question",
+      "title": "Theory Interview Drill",
+      "description": "In-depth conceptual interview prompt with rubric, model answer, and follow-up traps.",
+      "required_fields": ["prompt", "concepts", "rubric", "model_answer", "follow_up_traps"]
+    }
+  ],
+  "authoring_prompt": "Include 2-3 `:::plugin:interview-drill:question{id=\"...\" difficulty=\"easy|medium|challenging\"}` theory interview questions per chapter. Focus on deep semantics, memory/lifetime and undefined-behavior pitfalls where the language has them, type rules, and design trade-offs (NOT mechanical syntax recall). Every concept listed in `concepts` MUST already be introduced in `ledger.concepts_introduced` or the current chapter. Provide JSON with: `prompt`, `concepts` (string[]), `rubric` (3-5 concrete grading bullets), `model_answer` (thorough explanation), and `follow_up_traps` (1-3 tricky interviewer follow-up questions/pitfalls)."
+}
