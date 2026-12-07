@@ -29,7 +29,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: light)" srcset=".github/assets/studio-light.webp">
-    <img src=".github/assets/studio-dark.webp" width="100%" alt="The B2Course studio: chapter steps, a lesson and a Go lab with passing tests">
+    <img src=".github/assets/studio-dark.webp" width="100%" alt="The B2Course desktop app: chapter steps, a lesson and a Go lab with passing tests">
   </picture>
 </p>
 
@@ -79,7 +79,7 @@ The app starts a local server on `127.0.0.1:7420` and opens it in your browser. 
 
 ### Desktop app
 
-The same app also comes as a desktop installer that opens in its own window instead of a browser tab.
+The same app also comes as a desktop installer that opens in its own window instead of a browser tab. On Windows and Linux the top bar is the title bar: drag it to move the window, and use the buttons on its right to minimize, maximize or close.
 
 | System | Installer |
 | --- | --- |
@@ -173,7 +173,7 @@ Then open `http://localhost:5173`.
 
 ### Desktop shell
 
-`desktop/` is a thin [Tauri 2](https://v2.tauri.app) shell. It does not replace the frontend or the backend: on launch it starts the bundled `b2course` binary on a free localhost port (47420 when available), waits for it to answer, then shows it in a native window. Closing the app stops the backend and the processes it started.
+`desktop/` is a thin [Tauri 2](https://v2.tauri.app) shell. It does not replace the frontend or the backend: on launch it starts the bundled `b2course` binary on a free localhost port (47420 when available), waits for it to answer, then shows it in a native window. On Windows and Linux the window has no native title bar; the frontend draws the window controls when it runs inside the shell (`frontend/src/features/shell/WindowControls.vue`). Closing the app stops the backend and the processes it started.
 
 Extra requirements: Rust (stable) and, on Linux, the WebKitGTK 4.1 development packages (`libwebkit2gtk-4.1-dev` on Debian and Ubuntu, `webkit2gtk-4.1` on Arch).
 

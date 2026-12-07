@@ -42,7 +42,10 @@ export type IconName =
   | "plug"
   | "quill"
   | "panelClose"
-  | "panelOpen";
+  | "panelOpen"
+  | "winMin"
+  | "winMax"
+  | "winRestore";
 
 withDefaults(
   defineProps<{
@@ -134,6 +137,9 @@ const uid = `b2c-${Math.random().toString(36).slice(2, 9)}`;
     <template v-else-if="name === 'quill'"><path d="M20 4C13 4 7.5 8.5 6 15.5L4.5 20" /><path d="M6.6 13.5H12c4.2-1.6 6.8-5 8-9.5" /><path d="M8.5 10h6" /></template>
     <template v-else-if="name === 'panelClose'"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M16 9.5 13.5 12l2.5 2.5" /></template>
     <template v-else-if="name === 'panelOpen'"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M13.5 9.5 16 12l-2.5 2.5" /></template>
+    <template v-else-if="name === 'winMin'"><path d="M6 12h12" /></template>
+    <template v-else-if="name === 'winMax'"><rect x="6" y="6" width="12" height="12" rx="2" /></template>
+    <template v-else-if="name === 'winRestore'"><rect x="5" y="9" width="10" height="10" rx="2" /><path d="M9 5h8a2 2 0 0 1 2 2v8" /></template>
     <template v-else-if="name === 'sidebar'"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></template>
     <template v-else-if="name === 'notes'"><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></template>
     <template v-else-if="name === 'code'"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" /></template>

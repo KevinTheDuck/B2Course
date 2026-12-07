@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The bundled loading page only. The app itself is served by the local backend and gets no Tauri API access.",
+  "description": "The bundled loading page only. The app served by the local backend gets just its window controls (window-controls.json).",
   "windows": ["main"],
   "permissions": ["core:default"]
 }

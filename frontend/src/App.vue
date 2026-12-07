@@ -18,6 +18,7 @@ import AgentPanel from "@/features/agents/AgentPanel.vue";
 import { useAgentStore } from "@/features/agents/store";
 import { useStudyClock } from "@/features/courses/studyClock";
 import SideRail, { type RailItem } from "@/features/shell/SideRail.vue";
+import WindowControls from "@/features/shell/WindowControls.vue";
 import { openLimitations, refreshOpenLimitations } from "@/features/plugins/limitationsCount";
 
 const route = useRoute();
@@ -333,10 +334,10 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
       </Transition>
 
       <div class="main">
-        <!-- TOP BAR -->
+        <!-- TOP BAR (in the desktop app it is also the window's title bar: drag it to move) -->
         <div class="topbar-shell">
           <div class="topbar-inner">
-            <header class="topbar">
+            <header class="topbar" data-tauri-drag-region="deep">
               <div class="tb-left">
                 <button
                   type="button"
@@ -436,6 +437,7 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
                   <span v-else class="keys"><span class="kbd">Ctrl+K</span></span>
                 </button>
                 <ThemePackMenu />
+                <WindowControls />
               </div>
             </header>
           </div>

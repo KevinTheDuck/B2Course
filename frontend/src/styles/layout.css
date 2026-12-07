@@ -259,6 +259,33 @@
 }
 .tb-rail-btn:hover { color: var(--fg); border-color: var(--line-2); background: var(--panel-2); }
 
+/* Window controls, at the end of the bar in the desktop app on Windows and Linux. */
+.win-ctrls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--line);
+}
+.win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: none;
+  color: var(--fg-2);
+  cursor: pointer;
+  transition: background-color 0.18s, color 0.18s, transform 0.18s var(--ease);
+}
+.win-btn:hover { color: var(--fg); background: var(--hover); }
+.win-btn:active { transform: scale(0.94); }
+.win-btn.close:hover { color: #fff; background: var(--err); }
+
 .crumbs {
   display: flex;
   align-items: center;

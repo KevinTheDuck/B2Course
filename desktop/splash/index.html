@@ -42,9 +42,24 @@
     }
     body.failed .bar { display: none; }
     body.failed #error { display: block; }
+    /* Windows and Linux: the shell turns off the native title bar, so the page draws one. */
+    .titlebar { position: fixed; inset: 0 0 auto 0; height: 40px; display: flex; justify-content: flex-end; align-items: center; gap: 2px; padding: 0 6px; }
+    .titlebar[hidden] { display: none; }
+    .titlebar button {
+      display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 28px;
+      border: 0; border-radius: 6px; background: none; color: var(--muted); cursor: pointer;
+    }
+    .titlebar button:hover { background: var(--line); color: var(--fg); }
+    .titlebar button.close:hover { background: var(--err); color: #fff; }
+    .titlebar svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   </style>
 </head>
 <body>
+  <div class="titlebar" data-tauri-drag-region="deep" hidden>
+    <button type="button" data-win="minimize" aria-label="Minimize"><svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg></button>
+    <button type="button" data-win="toggleMaximize" aria-label="Maximize"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button>
+    <button type="button" data-win="close" class="close" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
   <main>
     <svg viewBox="0 0 32 32" aria-hidden="true">
       <defs>
@@ -79,6 +94,20 @@
       document.getElementById("status").textContent = "";
       document.body.classList.add("failed");
     };
+    // window.__TAURI__ comes from app.withGlobalTauri; the shell leaves the window undecorated
+    // on Windows and Linux only.
+    const win = window.__TAURI__ && window.__TAURI__.window.getCurrentWindow();
+    if (win) {
+      win.isDecorated().then(function (decorated) {
+        if (decorated) return;
+        const bar = document.querySelector(".titlebar");
+        bar.hidden = false;
+        bar.addEventListener("click", function (e) {
+          const btn = e.target.closest("button[data-win]");
+          if (btn) win[btn.dataset.win]();
+        });
+      });
+    }
   </script>
 </body>
 </html>

@@ -120,6 +120,9 @@ fn build_window(app: &AppHandle, port: u16) -> tauri::Result<WebviewWindow> {
         .title("B2Course")
         .inner_size(1320.0, 860.0)
         .min_inner_size(720.0, 520.0)
+        // Windows and Linux: no native title bar. The app's top bar and the loading page draw
+        // their own window controls and drag region. macOS keeps its native traffic lights.
+        .decorations(cfg!(target_os = "macos"))
         .center()
         .on_navigation(move |url| {
             if is_internal(url, port) || dev_url.as_ref().is_some_and(|d| d.origin() == url.origin()) {
@@ -226,6 +229,9 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
         return Err(format!("the backend binary is missing: {}", sidecar.display()));
     }
 
+    // Windows: Tauri can hand back verbatim `\\?\C:\...` paths, where `/` is not a separator.
+    // The backend joins request paths such as `assets/index.js` onto these folders with `/`, so
+    // every asset would 404 and the window stay blank. Pass plain `C:\...` paths instead.
     let data = match std::env::var_os("B2COURSE_DESKTOP_DATA_DIR") {
         Some(d) if !d.is_empty() => PathBuf::from(d),
         _ => app
@@ -233,10 +239,12 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
             .app_data_dir()
             .map_err(|e| format!("cannot resolve the app data folder: {e}"))?,
     };
+    let data = dunce::simplified(&data).to_path_buf();
     let resources = app
         .path()
         .resource_dir()
         .map_err(|e| format!("cannot resolve the resource folder: {e}"))?;
+    let resources = dunce::simplified(&resources).to_path_buf();
     let frontend = resources.join("frontend").join("dist");
     if !frontend.join("index.html").is_file() {
         return Err(format!("the app files are missing: {}", frontend.display()));
