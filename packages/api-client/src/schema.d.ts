@@ -757,6 +757,17 @@ export interface DependencyItem {
   detail: string;
   installed: { version: string } | null;
   options: DependencyOption[];
+  /** Parts of this dependency's declarations that were ignored. */
+  warnings: DependencyWarning[];
+}
+
+/** Something in a `requires` declaration the app ignored. */
+export interface DependencyWarning {
+  text: string;
+  /** "course" or the declaring plugin id ("" for host notes). */
+  by: string;
+  /** True when a newer B2Course might support it (also recorded as a reported limitation). */
+  unsupported: boolean;
 }
 
 export interface CourseDependenciesResponse {
@@ -764,6 +775,8 @@ export interface CourseDependenciesResponse {
   platform: string;
   ready: boolean;
   items: DependencyItem[];
+  /** Declarations that were dropped entirely (for example an invalid id). */
+  warnings: DependencyWarning[];
 }
 
 export interface DependencyInstallRequest {
@@ -794,4 +807,26 @@ export interface InstalledDependenciesResponse {
   platform: string;
   installed: { id: string; version: string; size: number }[];
   python: { version: string; managed: boolean; command: string[] } | null;
+}
+
+/** Something B2Course met but does not support yet, reported by an agent or the host. */
+export interface Limitation {
+  id: string;
+  status: "open" | "dismissed";
+  /** "agent:plugin", "agent:author", "agent:tutor", "agent", "deps". */
+  source: string;
+  area: "dependencies" | "plugins" | "runner" | "lesson-format" | "authoring" | "platform" | "app" | "other";
+  summary: string;
+  details: string;
+  workaround: string;
+  context: string;
+  /** Unix seconds. */
+  first_seen: number;
+  last_seen: number;
+  count: number;
+}
+
+export interface LimitationsResponse {
+  open: number;
+  items: Limitation[];
 }

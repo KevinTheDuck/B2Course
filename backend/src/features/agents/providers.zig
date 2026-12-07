@@ -402,7 +402,7 @@ pub fn buildArgv(arena: Allocator, spec: TurnSpec, out: *std.ArrayList([]const u
                     "--restricted",
                     "--tools",           "Read,Glob,Grep",
                     "--permission-mode", "default",
-                    "--allowedTools",    "Read,Glob,Grep,mcp__b2course__get_ledger,mcp__b2course__get_chapter",
+                    "--allowedTools",    "Read,Glob,Grep,mcp__b2course__get_ledger,mcp__b2course__get_chapter,mcp__b2course__report_limitation",
                 }),
                 .author, .plugin => try out.appendSlice(a, &.{
                     "--restricted",

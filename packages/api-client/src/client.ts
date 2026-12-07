@@ -28,6 +28,7 @@ import type {
   DependencyInstallResponse,
   DependencyJob,
   InstalledDependenciesResponse,
+  LimitationsResponse,
   CourseLedger,
   CourseListResponse,
   CourseProgressResponse,
@@ -229,6 +230,14 @@ export class B2CourseClient {
 
   removeDependency(id: string): Promise<{ ok: boolean; removed: boolean }> {
     return this.request(`/api/v1/deps/${encodeURIComponent(id)}`, { method: "DELETE" });
+  }
+
+  listLimitations(includeDismissed = false): Promise<LimitationsResponse> {
+    return this.request(`/api/v1/limitations${includeDismissed ? "?all=1" : ""}`);
+  }
+
+  dismissLimitation(id: string): Promise<{ ok: boolean }> {
+    return this.request(`/api/v1/limitations/${encodeURIComponent(id)}/dismiss`, { method: "POST" });
   }
 
   ensureWorkspace(body: CreateWorkspaceRequest): Promise<WorkspaceResponse> {

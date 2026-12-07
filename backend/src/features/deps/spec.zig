@@ -66,6 +66,58 @@ pub const Recipe = union(enum) {
     manual: struct { url: []const u8, label: []const u8 },
 };
 
+/// Something in a declaration the host ignored. `unsupported` marks things a newer B2Course might
+/// support (unknown recipe type, archive format, package manager, field), which are also recorded
+/// as reported limitations; the rest are mistakes in the declaration itself.
+pub const Warning = struct {
+    dep_id: []const u8,
+    declared_by: []const u8,
+    text: []const u8,
+    unsupported: bool,
+};
+
+pub const Warnings = ?*std.ArrayList(Warning);
+
+fn warn(a: Allocator, warns: Warnings, dep_id: []const u8, declared_by: []const u8, unsupported: bool, comptime fmt: []const u8, args: anytype) !void {
+    const list = warns orelse return;
+    try list.append(a, .{ .dep_id = dep_id, .declared_by = declared_by, .text = try std.fmt.allocPrint(a, fmt, args), .unsupported = unsupported });
+}
+
+const known_req_keys = [_][]const u8{ "id", "label", "description", "min_version", "optional", "check", "install" };
+const known_check_keys = [_][]const u8{ "command", "version_after", "plugin" };
+const known_target_keys = [_][]const u8{ "url", "sha256", "size", "bin" };
+const known_archive_keys = [_][]const u8{ "type", "version", "source", "platforms" };
+pub const known_platforms = [_][]const u8{ "linux-x86_64", "linux-arm64", "windows-x86_64", "windows-arm64", "macos-x86_64", "macos-arm64" };
+
+fn contains(list: []const []const u8, s: []const u8) bool {
+    for (list) |x| if (std.mem.eql(u8, x, s)) return true;
+    return false;
+}
+
+/// Warns about keys of `obj` that are not in `known` (fields a newer format may add).
+fn warnUnknownKeys(a: Allocator, warns: Warnings, dep_id: []const u8, by: []const u8, obj: std.json.Value, known: []const []const u8, where: []const u8) !void {
+    if (obj != .object) return;
+    var it = obj.object.iterator();
+    while (it.next()) |kv| {
+        if (contains(known, kv.key_ptr.*)) continue;
+        if (where.len == 0)
+            try warn(a, warns, dep_id, by, true, "field \"{s}\" is not supported and was ignored", .{kv.key_ptr.*})
+        else
+            try warn(a, warns, dep_id, by, true, "{s}: field \"{s}\" is not supported and was ignored", .{ where, kv.key_ptr.* });
+    }
+}
+
+pub const ArchiveKind = enum { tar_gz, tar_xz, zip };
+
+/// Archive format from the URL's file name; null when the format is not supported.
+pub fn archiveKind(url: []const u8) ?ArchiveKind {
+    const path = if (std.mem.indexOfAny(u8, url, "?#")) |i| url[0..i] else url;
+    if (std.ascii.endsWithIgnoreCase(path, ".tar.gz") or std.ascii.endsWithIgnoreCase(path, ".tgz")) return .tar_gz;
+    if (std.ascii.endsWithIgnoreCase(path, ".tar.xz") or std.ascii.endsWithIgnoreCase(path, ".txz")) return .tar_xz;
+    if (std.ascii.endsWithIgnoreCase(path, ".zip")) return .zip;
+    return null;
+}
+
 pub const Requirement = struct {
     id: []const u8,
     label: []const u8 = "",
@@ -154,23 +206,45 @@ fn str(a: Allocator, v: std.json.Value, key: []const u8) ![]const u8 {
     return a.dupe(u8, json_util.getObjString(v, key) orelse "");
 }
 
-fn parseCheck(a: Allocator, v: std.json.Value) !?Check {
-    if (v != .object) return null;
+fn parseCheck(a: Allocator, v: std.json.Value, warns: Warnings, dep_id: []const u8, by: []const u8) !?Check {
+    if (v != .object) {
+        try warn(a, warns, dep_id, by, false, "check must be an object (or an array of objects)", .{});
+        return null;
+    }
+    try warnUnknownKeys(a, warns, dep_id, by, v, &known_check_keys, "check");
     const plugin = json_util.getObjString(v, "plugin") orelse "";
     const cmd = try stringOrArray(a, v.object.get("command"));
-    if (cmd.len == 0 and plugin.len == 0) return null;
+    if (cmd.len == 0 and plugin.len == 0) {
+        try warn(a, warns, dep_id, by, true, "check has neither \"command\" nor \"plugin\"; this kind of check is not supported", .{});
+        return null;
+    }
     return .{ .command = cmd, .version_after = try str(a, v, "version_after"), .plugin = try a.dupe(u8, plugin) };
 }
 
-fn parseRecipe(a: Allocator, v: std.json.Value) !?Recipe {
-    if (v != .object) return null;
-    const kind = json_util.getObjString(v, "type") orelse return null;
+fn parseRecipe(a: Allocator, v: std.json.Value, warns: Warnings, dep_id: []const u8, by: []const u8) !?Recipe {
+    if (v != .object) {
+        try warn(a, warns, dep_id, by, false, "install entries must be objects", .{});
+        return null;
+    }
+    const kind = json_util.getObjString(v, "type") orelse {
+        try warn(a, warns, dep_id, by, false, "install entry without \"type\" was ignored", .{});
+        return null;
+    };
     if (std.mem.eql(u8, kind, "archive")) {
-        const version = json_util.getObjString(v, "version") orelse return null;
-        if (!isSafeDepId(version)) return null;
+        try warnUnknownKeys(a, warns, dep_id, by, v, &known_archive_keys, "archive");
+        const version = json_util.getObjString(v, "version") orelse "";
+        if (!isSafeDepId(version)) {
+            try warn(a, warns, dep_id, by, false, "archive needs a \"version\" like \"1.27.4\"; ignored", .{});
+            return null;
+        }
         var target: ?ArchiveTarget = null;
         if (v.object.get("platforms")) |pv| if (pv == .object) {
+            var pit = pv.object.iterator();
+            while (pit.next()) |kv| if (!contains(&known_platforms, kv.key_ptr.*)) {
+                try warn(a, warns, dep_id, by, true, "archive: platform \"{s}\" is not supported", .{kv.key_ptr.*});
+            };
             if (pv.object.get(platform_key)) |t| if (t == .object) {
+                try warnUnknownKeys(a, warns, dep_id, by, t, &known_target_keys, "archive " ++ platform_key);
                 const url = json_util.getObjString(t, "url") orelse "";
                 const sha = json_util.getObjString(t, "sha256") orelse "";
                 const bins = try stringOrArray(a, t.object.get("bin"));
@@ -178,7 +252,13 @@ fn parseRecipe(a: Allocator, v: std.json.Value) !?Recipe {
                 for (bins) |b| if (!isSafeRelPath(b)) {
                     bins_ok = false;
                 };
-                if (isAllowedDownloadUrl(url) and isHex64(sha) and bins_ok) {
+                const url_ok = isAllowedDownloadUrl(url);
+                const kind_ok = archiveKind(url) != null;
+                if (!url_ok) try warn(a, warns, dep_id, by, false, "archive for {s}: url must be https", .{platform_key});
+                if (url_ok and !kind_ok) try warn(a, warns, dep_id, by, true, "archive for {s}: file type of {s} is not supported (use .tar.gz, .tgz, .tar.xz or .zip)", .{ platform_key, url });
+                if (!isHex64(sha)) try warn(a, warns, dep_id, by, false, "archive for {s}: sha256 must be the 64-hex checksum", .{platform_key});
+                if (!bins_ok) try warn(a, warns, dep_id, by, false, "archive for {s}: bin paths must stay inside the archive", .{platform_key});
+                if (url_ok and kind_ok and isHex64(sha) and bins_ok) {
                     const size = json_util.getObjInt(t, "size") orelse 0;
                     target = .{
                         .url = try a.dupe(u8, url),
@@ -193,6 +273,16 @@ fn parseRecipe(a: Allocator, v: std.json.Value) !?Recipe {
     }
     if (std.mem.eql(u8, kind, "package")) {
         var entries: std.ArrayList(PackageEntry) = .empty;
+        var kit = v.object.iterator();
+        while (kit.next()) |kv| {
+            const key = kv.key_ptr.*;
+            if (std.mem.eql(u8, key, "type") or std.mem.eql(u8, key, "label")) continue;
+            var known = false;
+            for (managers) |m| if (std.mem.eql(u8, m.key, key)) {
+                known = true;
+            };
+            if (!known) try warn(a, warns, dep_id, by, true, "package manager \"{s}\" is not supported", .{key});
+        }
         for (managers) |m| {
             const ids = try stringOrArray(a, v.object.get(m.key));
             if (ids.len == 0) continue;
@@ -200,7 +290,7 @@ fn parseRecipe(a: Allocator, v: std.json.Value) !?Recipe {
             for (ids) |id| if (!isSafePackageId(id)) {
                 ok = false;
             };
-            if (ok) try entries.append(a, .{ .manager = m.key, .ids = ids });
+            if (ok) try entries.append(a, .{ .manager = m.key, .ids = ids }) else try warn(a, warns, dep_id, by, false, "package: {s} ids may only contain letters, digits and . - _ + @ / :", .{m.key});
         }
         if (entries.items.len == 0) return null;
         return .{ .package = .{ .entries = try entries.toOwnedSlice(a) } };
@@ -211,29 +301,37 @@ fn parseRecipe(a: Allocator, v: std.json.Value) !?Recipe {
     }
     if (std.mem.eql(u8, kind, "manual")) {
         const url = json_util.getObjString(v, "url") orelse "";
-        if (url.len > 0 and !std.mem.startsWith(u8, url, "https://") and !std.mem.startsWith(u8, url, "http://")) return null;
+        if (url.len > 0 and !std.mem.startsWith(u8, url, "https://") and !std.mem.startsWith(u8, url, "http://")) {
+            try warn(a, warns, dep_id, by, false, "manual: url must be a web link", .{});
+            return null;
+        }
         return .{ .manual = .{ .url = try a.dupe(u8, url), .label = try str(a, v, "label") } };
     }
-    return null; // unknown recipe types are skipped, so new ones can be added later
+    // Unknown recipe types are skipped (so new ones can be added later) but reported.
+    try warn(a, warns, dep_id, by, true, "install type \"{s}\" is not supported", .{kind});
+    return null;
 }
 
 /// Parses one entry of a `requires` array. Returns null for entries without a usable id.
 /// `declared_by` is "course" or the plugin id; plugin recipes without an explicit plugin default
 /// to the declaring plugin.
-pub fn parseRequirement(a: Allocator, v: std.json.Value, declared_by: []const u8) !?Requirement {
-    if (v != .object) return null;
-    const id = json_util.getObjString(v, "id") orelse return null;
-    if (!isSafeDepId(id)) return null;
+pub fn parseRequirement(a: Allocator, v: std.json.Value, declared_by: []const u8, warns: Warnings) !?Requirement {
+    const raw_id = json_util.getObjString(v, "id") orelse "";
+    if (v != .object or !isSafeDepId(raw_id)) {
+        try warn(a, warns, try a.dupe(u8, raw_id), declared_by, false, "requires entry ignored: \"id\" must be lowercase letters, digits and - _ . +", .{});
+        return null;
+    }
+    const id = try a.dupe(u8, raw_id);
+    try warnUnknownKeys(a, warns, id, declared_by, v, &known_req_keys, "");
 
     var checks: std.ArrayList(Check) = .empty;
     if (v.object.get("check")) |cv| switch (cv) {
-        .object => if (try parseCheck(a, cv)) |c| try checks.append(a, c),
-        .array => |arr| for (arr.items) |item| if (try parseCheck(a, item)) |c| try checks.append(a, c),
-        else => {},
+        .array => |arr| for (arr.items) |item| if (try parseCheck(a, item, warns, id, declared_by)) |c| try checks.append(a, c),
+        else => if (try parseCheck(a, cv, warns, id, declared_by)) |c| try checks.append(a, c),
     };
     var recipes: std.ArrayList(Recipe) = .empty;
     if (json_util.getObjArray(v, "install")) |arr| for (arr) |item| {
-        if (try parseRecipe(a, item)) |r| {
+        if (try parseRecipe(a, item, warns, id, declared_by)) |r| {
             var rr = r;
             if (rr == .plugin and rr.plugin.plugin.len == 0) rr.plugin.plugin = try a.dupe(u8, declared_by);
             try recipes.append(a, rr);
@@ -244,7 +342,7 @@ pub fn parseRequirement(a: Allocator, v: std.json.Value, declared_by: []const u8
     }
 
     var req: Requirement = .{
-        .id = try a.dupe(u8, id),
+        .id = id,
         .label = try str(a, v, "label"),
         .description = try str(a, v, "description"),
         .min_version = try str(a, v, "min_version"),
@@ -257,10 +355,14 @@ pub fn parseRequirement(a: Allocator, v: std.json.Value, declared_by: []const u8
 }
 
 /// Parses `root.requires` and merges every entry into `list`.
-pub fn collect(a: Allocator, list: *std.ArrayList(Requirement), root: std.json.Value, declared_by: []const u8) !void {
+pub fn collect(a: Allocator, list: *std.ArrayList(Requirement), root: std.json.Value, declared_by: []const u8, warns: Warnings) !void {
+    if (root == .object) if (root.object.get("requires")) |rv| if (rv != .array) {
+        try warn(a, warns, "", declared_by, false, "\"requires\" must be an array", .{});
+        return;
+    };
     const arr = json_util.getObjArray(root, "requires") orelse return;
     for (arr) |item| {
-        if (try parseRequirement(a, item, declared_by)) |r| try merge(a, list, r);
+        if (try parseRequirement(a, item, declared_by, warns)) |r| try merge(a, list, r);
     }
 }
 
@@ -298,7 +400,7 @@ pub fn fillFromCatalog(a: Allocator, list: []Requirement) !void {
         for (arr) |item| {
             const id = json_util.getObjString(item, "id") orelse continue;
             if (!std.mem.eql(u8, id, r.id)) continue;
-            const c = (try parseRequirement(a, item, "catalog")) orelse break;
+            const c = (try parseRequirement(a, item, "catalog", null)) orelse break;
             if (r.label.len == 0) r.label = c.label;
             if (r.description.len == 0) r.description = c.description;
             if (r.checks.len == 0) r.checks = c.checks;
@@ -414,8 +516,9 @@ test "requires merge by id and fill from the catalog" {
     ;
     const p = try std.json.parseFromSlice(std.json.Value, a, plugin_json, .{});
     const c = try std.json.parseFromSlice(std.json.Value, a, course_json, .{});
-    try collect(a, &list, p.value, "go-runner");
-    try collect(a, &list, c.value, "course");
+    var warns: std.ArrayList(Warning) = .empty;
+    try collect(a, &list, p.value, "go-runner", &warns);
+    try collect(a, &list, c.value, "course", &warns);
     try fillFromCatalog(a, list.items);
 
     try std.testing.expectEqual(@as(usize, 2), list.items.len);
@@ -433,4 +536,13 @@ test "requires merge by id and fill from the catalog" {
     try std.testing.expectEqualStrings("3.11", py.min_version);
     try std.testing.expect(py.checks.len == 3);
     try std.testing.expect(py.archive() != null);
+
+    // The bad brew id, the unknown "teleport" type and the bad id are reported, not just dropped.
+    var unsupported: usize = 0;
+    for (warns.items) |w| {
+        if (w.unsupported) unsupported += 1;
+    }
+    try std.testing.expectEqual(@as(usize, 3), warns.items.len);
+    try std.testing.expectEqual(@as(usize, 1), unsupported);
+    try std.testing.expect(std.mem.indexOf(u8, warns.items[1].text, "teleport") != null);
 }

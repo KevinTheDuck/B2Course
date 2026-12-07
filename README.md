@@ -39,12 +39,19 @@ Plugins and courses declare what they need in a `requires` list (`plugin.json`, 
   - Unknown types are skipped.
 - **Python:** a plugin command that starts with `python3`/`python` runs on a managed copy (python-build-standalone, if installed), then `B2COURSE_PYTHON`, then the system Python (3.9 or newer; the Windows Store placeholder is skipped).
 - **Built-in catalog:** `backend/src/features/deps/catalog.json` currently covers Python. A declaration without recipes is completed from it.
+- **Nothing is dropped silently.** Parts of a declaration this version can't handle are ignored, and each one shows as a warning in the Environment dialog. That covers unknown install types, archive formats, package managers, platforms and fields. The ones a newer version might support are also recorded as reported limitations.
 - **API:**
   - `GET /api/v1/courses/{id}/deps`
   - `GET /api/v1/deps`
   - `POST /api/v1/deps/install`
   - `GET /api/v1/deps/jobs/{n}`
   - `DELETE /api/v1/deps/{id}`
+
+## Reported limitations
+
+When the in-app assistants (plugin builder, course author, tutor) meet something B2Course doesn't support, they don't work around it silently. They call the `report_limitation` MCP tool with the area, what's missing, details and the workaround used. Examples: an install method, a lesson feature, a plugin capability, a platform. The dependency checker records ignored declarations the same way.
+
+Entries are deduplicated, counted and stored in `<data>/limitations.json`. They show on the **Plugins** page under *Reported limitations*, each with a "Copy report" button for filing an issue. API: `GET /api/v1/limitations`, `POST /api/v1/limitations/{id}/dismiss`. A dismissed entry comes back if it is reported again.
 
 ## Releases and CI
 

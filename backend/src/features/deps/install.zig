@@ -169,15 +169,8 @@ fn describeError(err: anyerror) []const u8 {
     };
 }
 
-const ArchiveKind = enum { tar_gz, tar_xz, zip };
-
-fn archiveKind(url: []const u8) ?ArchiveKind {
-    const path = if (std.mem.indexOfAny(u8, url, "?#")) |i| url[0..i] else url;
-    if (std.ascii.endsWithIgnoreCase(path, ".tar.gz") or std.ascii.endsWithIgnoreCase(path, ".tgz")) return .tar_gz;
-    if (std.ascii.endsWithIgnoreCase(path, ".tar.xz") or std.ascii.endsWithIgnoreCase(path, ".txz")) return .tar_xz;
-    if (std.ascii.endsWithIgnoreCase(path, ".zip")) return .zip;
-    return null;
-}
+const ArchiveKind = spec.ArchiveKind;
+const archiveKind = spec.archiveKind;
 
 pub fn installArchive(a: Allocator, io: std.Io, job_id: u32, dep_id: []const u8, version: []const u8, target: spec.ArchiveTarget) !void {
     if (!spec.isAllowedDownloadUrl(target.url)) return error.UrlNotAllowed;

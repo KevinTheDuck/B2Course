@@ -13,6 +13,7 @@ const authoring_state = @import("../authoring/state.zig");
 const authoring_courses = @import("../authoring/courses.zig");
 const parser = @import("../courses/parser.zig");
 const plugin_check = @import("../authoring/plugin_check.zig");
+const limitations = @import("../limitations/store.zig");
 
 pub fn runStdioServer(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig) !void {
     const stdin_file = std.Io.File.stdin();
@@ -195,6 +196,32 @@ fn handleToolCall(
             return wrapToolText(gpa, msg);
         };
         return wrapToolText(gpa, "{\"ok\":true}");
+    } else if (std.mem.eql(u8, tool_name, "report_limitation")) {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const g = struct {
+            fn f(v: std.json.Value, k: []const u8) []const u8 {
+                return json_util.getObjString(v, k) orelse "";
+            }
+        }.f;
+        var ctx: std.Io.Writer.Allocating = .init(a);
+        if (g(args, "course_id").len > 0) try ctx.writer.print("course {s}", .{g(args, "course_id")});
+        if (g(args, "plugin_id").len > 0) try ctx.writer.print("{s}plugin {s}", .{ if (ctx.writer.buffered().len > 0) ", " else "", g(args, "plugin_id") });
+        const source = if (g(args, "agent").len > 0) try std.fmt.allocPrint(a, "agent:{s}", .{g(args, "agent")}) else "agent";
+        const id = limitations.report(a, io, cfg.data_dir, .{
+            .source = source,
+            .area = g(args, "area"),
+            .summary = g(args, "summary"),
+            .details = g(args, "details"),
+            .workaround = g(args, "workaround"),
+            .context = ctx.writer.buffered(),
+        }, true) catch |err| switch (err) {
+            error.MissingSummary => return wrapToolText(gpa, "{\"ok\":false,\"error\":\"summary is required\"}"),
+            else => return err,
+        };
+        const out = try std.fmt.allocPrint(a, "{{\"ok\":true,\"id\":\"{s}\",\"note\":\"Recorded. The owner sees it under Plugins → Reported limitations. Mention it in your summary too.\"}}", .{id});
+        return wrapToolText(gpa, out);
     } else if (std.mem.eql(u8, tool_name, "get_plugin_guide")) {
         const json = try plugin_check.guideJsonAlloc(gpa, io, cfg.plugins_dir);
         defer gpa.free(json);
@@ -456,6 +483,7 @@ fn toolsListJson() []const u8 {
         \\  {"name":"get_plugin_guide","description":"What plugins can do (runner, course kind, lesson block, writing style, authoring hook), the plugin.json format, the runner protocol, and the installed plugins to copy from.","inputSchema":{"type":"object","properties":{}}},
         \\  {"name":"validate_plugin","description":"Check a plugin's plugin.json and run its runner on its own templates (playground runs, exercise solution passes, starter fails) in a sandbox.","inputSchema":{"type":"object","required":["plugin_id"],"properties":{"plugin_id":{"type":"string"}}}},
         \\  {"name":"get_ledger","description":"Concepts and APIs taught so far, and chapter summaries.","inputSchema":{"type":"object","required":["course_id"],"properties":{"course_id":{"type":"string"}}}},
+        \\  {"name":"report_limitation","description":"Report something B2Course does not support (yet) instead of silently working around it or dropping it: an install method, archive format, platform, lesson/markdown feature, plugin capability or protocol need, sandbox gap, missing tool. It is recorded for the app's developers (deduplicated) and shown to the owner.","inputSchema":{"type":"object","required":["area","summary"],"properties":{"area":{"type":"string","enum":["dependencies","plugins","runner","lesson-format","authoring","platform","app","other"]},"summary":{"type":"string","description":"One line: what is not supported."},"details":{"type":"string","description":"What you were trying to do, what exactly was missing, and an example."},"workaround":{"type":"string","description":"What you did instead, if anything."},"course_id":{"type":"string"},"plugin_id":{"type":"string"},"agent":{"type":"string","enum":["author","plugin","tutor"]}}}},
         \\  {"name":"list_plugins","description":"Installed plugins, block types and runner profiles.","inputSchema":{"type":"object","properties":{}}},
         \\  {"name":"ingest_book","description":"Split a local PDF or Markdown book into indexed section slices (no LLM tokens).","inputSchema":{"type":"object","required":["source_path","book_id"],"properties":{"source_path":{"type":"string"},"book_id":{"type":"string"},"max_pages_per_slice":{"type":"integer"}}}},
         \\  {"name":"list_slices","description":"Chapters and sections of an ingested book.","inputSchema":{"type":"object","required":["book_id"],"properties":{"book_id":{"type":"string"}}}},

@@ -16,6 +16,7 @@ const plugin_rpc = @import("../plugins/rpc_client.zig");
 const env_svc = @import("../environments/service.zig");
 const spec = @import("spec.zig");
 const runtime = @import("runtime.zig");
+const limitations = @import("../limitations/store.zig");
 
 fn readJson(a: Allocator, io: std.Io, path: []const u8) !std.json.Value {
     const raw = try std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(4 * 1024 * 1024));
@@ -27,10 +28,10 @@ fn isPythonCommand(cmd: []const u8) bool {
 }
 
 /// Adds the `requires` of one installed plugin (and Python when its backend needs it).
-pub fn collectPlugin(a: Allocator, io: std.Io, plugins_dir: []const u8, plugin_id: []const u8, list: *std.ArrayList(spec.Requirement)) !void {
+pub fn collectPlugin(a: Allocator, io: std.Io, plugins_dir: []const u8, plugin_id: []const u8, list: *std.ArrayList(spec.Requirement), warns: spec.Warnings) !void {
     const path = try std.fs.path.join(a, &.{ plugins_dir, plugin_id, "plugin.json" });
     const root = readJson(a, io, path) catch return;
-    try spec.collect(a, list, root, plugin_id);
+    try spec.collect(a, list, root, plugin_id, warns);
     if (root == .object) if (root.object.get("backend")) |b| {
         const cmd = json_util.getObjArray(b, "command") orelse &.{};
         if (cmd.len > 0 and cmd[0] == .string and isPythonCommand(cmd[0].string)) {
@@ -41,7 +42,12 @@ pub fn collectPlugin(a: Allocator, io: std.Io, plugins_dir: []const u8, plugin_i
     };
 }
 
-pub fn courseRequirements(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8) ![]spec.Requirement {
+pub const CourseRequirements = struct {
+    items: []spec.Requirement,
+    warnings: []const spec.Warning,
+};
+
+pub fn courseRequirements(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8) !CourseRequirements {
     if (!env_svc.isSafeId(course_id)) return error.InvalidId;
     const course_dir = try std.fs.path.join(a, &.{ cfg.courses_dir, course_id });
     const manifest_path = try std.fs.path.join(a, &.{ course_dir, "course.json" });
@@ -50,11 +56,32 @@ pub fn courseRequirements(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, c
         else => return error.InvalidCourseManifest,
     };
     var list: std.ArrayList(spec.Requirement) = .empty;
-    try spec.collect(a, &list, root, "course");
+    var warns: std.ArrayList(spec.Warning) = .empty;
+    try spec.collect(a, &list, root, "course", &warns);
     const ids = carry.neededIdsAlloc(a, io, course_dir) catch &.{};
-    for (ids) |pid| try collectPlugin(a, io, cfg.plugins_dir, pid, &list);
+    for (ids) |pid| try collectPlugin(a, io, cfg.plugins_dir, pid, &list, &warns);
     try spec.fillFromCatalog(a, list.items);
-    return list.items;
+    return .{ .items = list.items, .warnings = warns.items };
+}
+
+/// Records the warnings a newer B2Course might fix (unknown install types, formats, fields…) as
+/// reported limitations, so they show up on the to-do list instead of being silently skipped.
+pub fn recordUnsupported(a: Allocator, io: std.Io, data_dir: []const u8, course_id: []const u8, warns: []const spec.Warning) void {
+    for (warns) |w| {
+        if (!w.unsupported) continue;
+        const summary = std.fmt.allocPrint(a, "{s}: {s}", .{ if (w.dep_id.len > 0) w.dep_id else "requires", w.text }) catch continue;
+        const context = (if (std.mem.eql(u8, w.declared_by, "course"))
+            std.fmt.allocPrint(a, "course.json of {s} ({s})", .{ course_id, spec.platform_key })
+        else
+            std.fmt.allocPrint(a, "plugin {s}, used by course {s} ({s})", .{ w.declared_by, course_id, spec.platform_key })) catch continue;
+        _ = limitations.report(a, io, data_dir, .{
+            .source = "deps",
+            .area = "dependencies",
+            .summary = summary,
+            .details = "A dependency declaration uses something this version of B2Course ignores. Learners don't get that install option or check until it is supported.",
+            .context = context,
+        }, false) catch {};
+    }
 }
 
 // ---- checks ----
@@ -264,9 +291,19 @@ fn writeOptions(a: Allocator, io: std.Io, w: *std.Io.Writer, req: spec.Requireme
     try w.writeByte(']');
 }
 
-/// `{course_id, platform, ready, items:[…]}` for the Env dialog.
+fn writeWarning(w: *std.Io.Writer, wa: spec.Warning) !void {
+    try w.writeAll("{\"text\":");
+    try json_util.writeJsonString(w, wa.text);
+    try w.writeAll(",\"by\":");
+    try json_util.writeJsonString(w, wa.declared_by);
+    try w.print(",\"unsupported\":{}}}", .{wa.unsupported});
+}
+
+/// `{course_id, platform, ready, items:[…], warnings:[…]}` for the Env dialog.
 pub fn courseDepsJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8) ![]u8 {
-    const reqs = try courseRequirements(a, io, cfg, course_id);
+    const cr = try courseRequirements(a, io, cfg, course_id);
+    const reqs = cr.items;
+    recordUnsupported(a, io, cfg.data_dir, course_id, cr.warnings);
     const installed = try runtime.loadInstalled(a, io);
     var aw: std.Io.Writer.Allocating = .init(a);
     const w = &aw.writer;
@@ -302,7 +339,34 @@ pub fn courseDepsJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, cours
         } else try w.writeAll("null");
         try w.writeAll(",\"options\":");
         try writeOptions(a, io, w, r);
-        try w.writeByte('}');
+        try w.writeAll(",\"warnings\":[");
+        var wi: usize = 0;
+        for (cr.warnings) |wa| {
+            if (!std.mem.eql(u8, wa.dep_id, r.id)) continue;
+            if (wi > 0) try w.writeByte(',');
+            wi += 1;
+            try writeWarning(w, wa);
+        }
+        if (r.archive() == null) for (r.install) |rec| if (rec == .archive) {
+            if (wi > 0) try w.writeByte(',');
+            wi += 1;
+            try w.print("{{\"text\":\"No download for {s}; use another option below\",\"by\":\"\",\"unsupported\":false}}", .{spec.platform_key});
+            break;
+        };
+        try w.writeAll("]}");
+    }
+    // Warnings for entries that were dropped entirely (no usable id).
+    try w.writeAll("],\"warnings\":[");
+    var first = true;
+    for (cr.warnings) |wa| {
+        var matched = false;
+        for (reqs) |r| if (std.mem.eql(u8, r.id, wa.dep_id)) {
+            matched = true;
+        };
+        if (matched) continue;
+        if (!first) try w.writeByte(',');
+        first = false;
+        try writeWarning(w, wa);
     }
     try w.print("],\"ready\":{}}}", .{all_ready});
     return aw.toOwnedSlice();

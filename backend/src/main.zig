@@ -30,6 +30,7 @@ const plugins_enabled = @import("features/plugins/enabled.zig");
 const mcp_server = @import("features/mcp/server.zig");
 const deps_handler = @import("features/deps/handler.zig");
 const deps_runtime = @import("features/deps/runtime.zig");
+const limitations_handler = @import("features/limitations/handler.zig");
 
 const ServerContext = struct {
     gpa: Allocator,
@@ -529,6 +530,7 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
     if (try agents_handler.route(gpa, io, cfg, ctx.agents, req, path, query)) return;
     if (try authoring_handler.route(gpa, io, cfg, req, path, query)) return;
     if (try deps_handler.route(gpa, io, cfg, req, path)) return;
+    if (try limitations_handler.route(gpa, io, cfg, req, path, query)) return;
 
     // Health & Config
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/health")) {

@@ -101,10 +101,11 @@ fn handleInstall(gpa: Allocator, a: Allocator, io: std.Io, cfg: config_mod.AppCo
     const dep_id = json_util.getObjString(parsed, "id") orelse "";
     const kind = json_util.getObjString(parsed, "type") orelse "archive";
 
-    const reqs = service.courseRequirements(a, io, cfg, course_id) catch |err| {
+    const cr = service.courseRequirements(a, io, cfg, course_id) catch |err| {
         try http_server.sendError(gpa, req, .bad_request, "COURSE_NOT_FOUND", @errorName(err), course_id);
         return;
     };
+    const reqs = cr.items;
     var found: ?spec.Requirement = null;
     for (reqs) |r| if (std.mem.eql(u8, r.id, dep_id)) {
         found = r;

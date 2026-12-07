@@ -221,6 +221,12 @@ defineExpose({ refresh });
       </button>
     </div>
 
+    <ul v-if="deps?.warnings?.length" class="deps-warn deps-warn-top">
+      <li v-for="(w, i) in deps.warnings" :key="i">
+        <AppIcon name="alert" :size="11" />
+        <span>{{ w.text }}<span v-if="w.by" class="muted"> ({{ w.by === "course" ? "course.json" : w.by }})</span></span>
+      </li>
+    </ul>
     <div v-if="loading && !deps" class="muted deps-note"><span class="spinner" /> Checking dependencies…</div>
     <div v-else-if="errorMsg && !deps" class="result err"><div><strong>Check failed</strong>{{ errorMsg }}</div></div>
     <p v-else-if="deps && deps.items.length === 0" class="muted deps-note">
@@ -243,6 +249,12 @@ defineExpose({ refresh });
             <span v-else-if="it.status === 'ready' && it.detail" class="mono"> · {{ it.detail }}</span>
           </div>
           <p v-if="needsWork(it) && it.description" class="muted deps-desc">{{ it.description }}</p>
+          <ul v-if="it.warnings?.length" class="deps-warn">
+            <li v-for="(w, i) in it.warnings" :key="i">
+              <AppIcon name="alert" :size="11" />
+              <span>{{ w.text }}<span v-if="w.by && w.by !== 'catalog'" class="muted"> ({{ w.by === "course" ? "course.json" : w.by }})</span></span>
+            </li>
+          </ul>
 
           <template v-if="needsWork(it)">
             <div v-if="jobs[it.id] && jobs[it.id].state === 'running'" class="deps-progress">

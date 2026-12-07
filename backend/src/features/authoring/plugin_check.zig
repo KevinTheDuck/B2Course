@@ -49,6 +49,9 @@ pub const GUIDE =
     \\deps/check params {"id","platform"} -> {"found":bool,"version":str,"detail":str} when "check" is {"plugin":"self"}.
     \\Installed tools are on PATH for every plugin process, so call them by name. A course can add its own "requires" in course.json with the same schema (for tools a particular course needs beyond its plugins).
     \\
+    \\## When something isn't supported
+    \\If the plugin needs something B2Course can't do yet (an install method, archive format, platform, block feature, protocol field, sandbox rule), don't invent fields or silently drop it: call report_limitation with what is missing, why, and your workaround, then build with what IS supported and say so in your summary. validate_plugin lists fields the host would ignore.
+    \\
     \\## Runner backend protocol (newline-delimited JSON-RPC 2.0 on stdin/stdout, one request per process)
     \\Request params for runner/run and runner/test:
     \\  {"workspace_dir": learner files, "tests_dir": exercise tests/, "cache_dir": writable cache, "env_dir": writable per-course env,
@@ -351,6 +354,15 @@ fn checkRequires(
     const path = try std.fs.path.join(a, &.{ dir, "plugin.json" });
     const raw = std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(2 * 1024 * 1024)) catch return;
     const root = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch return;
+    // Anything the host would ignore (unknown install type, format, field…): say so, and how to raise it.
+    {
+        var list: std.ArrayList(deps_spec.Requirement) = .empty;
+        var warns: std.ArrayList(deps_spec.Warning) = .empty;
+        try deps_spec.collect(a, &list, root, "plugin", &warns);
+        for (warns.items) |wa| if (wa.unsupported) {
+            try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: {s}. B2Course ignores this today; if the plugin really needs it, call report_limitation (area \"dependencies\") and use a supported recipe meanwhile.", .{ wa.dep_id, wa.text }));
+        };
+    }
     const arr = json_util.getObjArray(root, "requires") orelse {
         if (is_runner) try warnings.append(gpa, try gpa.dupe(u8, "Runner without \"requires\": declare the toolchain it needs so learners get a status and an install button."));
         return;
@@ -380,7 +392,6 @@ fn checkRequires(
                     for (known_platforms) |kp| if (std.mem.eql(u8, kp, kv.key_ptr.*)) {
                         known = true;
                     };
-                    if (!known) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: unknown platform \"{s}\".", .{ id, kv.key_ptr.* }));
                     const t = kv.value_ptr.*;
                     const url = json_util.getObjString(t, "url") orelse "";
                     const sha = json_util.getObjString(t, "sha256") orelse "";
@@ -391,8 +402,6 @@ fn checkRequires(
                     };
                     if (!hex_ok) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s} ({s}): \"sha256\" must be the publisher's 64-hex checksum.", .{ id, kv.key_ptr.* }));
                 }
-            } else if (!(std.mem.eql(u8, kind, "package") or std.mem.eql(u8, kind, "plugin") or std.mem.eql(u8, kind, "manual"))) {
-                try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: unknown install type \"{s}\" is ignored.", .{ id, kind }));
             }
         }
         try checks.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: declared", .{id}));

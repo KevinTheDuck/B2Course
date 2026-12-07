@@ -1557,3 +1557,21 @@
 .deps-remove:hover {
   color: var(--fg);
 }
+.deps-warn {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 0.78em;
+  color: var(--warn-ink);
+}
+.deps-warn li {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.deps-warn-top {
+  margin: 0 0 8px;
+}

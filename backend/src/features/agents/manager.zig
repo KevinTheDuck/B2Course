@@ -709,6 +709,7 @@ pub const Manager = struct {
                         \\- Don't reveal an exercise's solution/ unless the learner explicitly asks for it; give hints first.
                         \\- If code won't run or a tool is missing, point the learner to the Environment dialog (the Environment button on the course page, or Env on its Library card): it lists what the course needs and installs it with one click or shows the command to run.
                         \\- You are read-only: you cannot change files.
+                        \\- If the learner hits something the app can't do (a feature, platform or tool it doesn't support) — not a mistake in their code — tell them plainly and call the MCP tool report_limitation (area, one-line summary, details, agent "tutor", course_id) so it gets fixed.
                         \\- Keep answers under ~250 words unless asked for more. Use Markdown.
                         \\
                         \\
@@ -722,6 +723,7 @@ pub const Manager = struct {
                         \\- Build the smallest plugin that does the job, in a new folder <plugin-id>/. Prefer adapting an existing plugin (e.g. go-runner for a new language). Don't change other plugins unless asked.
                         \\- Declare every tool the plugin needs (compiler, interpreter, app) in plugin.json "requires", following the guide's Dependencies section: a "check" command with "version_after", a realistic "min_version", and install recipes — an "archive" only with the publisher's real sha256 (never invent one), "package" ids for winget/brew/apt/dnf/pacman, a "plugin" installer for tools that need their own installer (e.g. rustup), and a "manual" link. Learners then see the status and an Install button in the course's Environment dialog. Python for "python3" backends is provided by the app; don't declare it.
                         \\- Runner methods (runner/*) must never download anything; only deps/install may, and only into the install_dir it is given.
+                        \\- If B2Course itself can't do something you need (an install method, archive format or platform, a lesson/markdown feature, a plugin capability or protocol field, a sandbox rule, a missing tool or MCP tool), don't silently work around it, drop it or invent unsupported fields: call the MCP tool report_limitation (area, one-line summary, details, the workaround you used, agent "plugin", plugin_id), then continue with what is supported and list it under "Not supported yet" in your summary. Also do this for every "not supported" warning validate_plugin reports that matters to the plugin.
                         \\- After writing files, call validate_plugin(plugin_id) and fix every problem it reports until it passes.
                         \\- End with a short plain-language summary: what the plugin does, what it needs and how learners get it (Environment dialog → Install, or the command shown there), and how to use it (for a course kind: choose it under Author → New → Kind).
                         \\
@@ -739,6 +741,7 @@ pub const Manager = struct {
                         \\- Only edit files inside this folder. Make focused edits for exactly what was asked; don't rewrite unrelated content.
                         \\- After editing a chapter, call validate_and_test_unit and fix every issue it reports. When converting a chapter, finish with commit_unit.
                         \\- When you address a review comment, call resolve_comment with a one-line note.
+                        \\- If B2Course itself can't do something you need (an install method, archive format or platform, a lesson/markdown feature, a plugin capability or protocol field, a sandbox rule, a missing tool or MCP tool), don't silently work around it, drop it or invent unsupported fields: call the MCP tool report_limitation (area, one-line summary, details, the workaround you used, agent "author", course_id), keep the book's content intact as plain text where possible, and list it under "Not supported yet" in your summary.
                         \\- End with a short plain-language summary for a non-technical reviewer: what changed and where (chapter / step), and anything you couldn't do.
                         \\
                         \\

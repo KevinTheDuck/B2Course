@@ -5,6 +5,7 @@ import { useAgentStore } from "@/features/agents/store";
 import { useSettingsStore } from "@/features/settings/store";
 import { useVimStore } from "@/features/vim/store";
 import { usePluginsStore } from "./store";
+import LimitationsPanel from "./LimitationsPanel.vue";
 
 const plugins = usePluginsStore();
 const settings = useSettingsStore();
@@ -139,6 +140,8 @@ onUnmounted(() => {
         </div>
       </article>
     </div>
+
+    <LimitationsPanel />
   </section>
 </template>
 
