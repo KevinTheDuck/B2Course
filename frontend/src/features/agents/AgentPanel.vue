@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { AgentEvent, AgentProviderId } from "@b2course/api-client";
 import AppIcon from "@/shared/components/AppIcon.vue";
+import SlidePanel from "@/shared/components/SlidePanel.vue";
 import SegmentedControl from "@/shared/components/SegmentedControl.vue";
 import AppSelect from "@/shared/components/AppSelect.vue";
 import { renderMarkdown } from "@/shared/markdown";
@@ -190,8 +191,8 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKey));
 </script>
 
 <template>
-  <Transition name="agent-slide">
-    <aside v-if="agent.open" class="agent-panel panel" aria-label="Assistant">
+  <SlidePanel class="agent-shell" side="right" :open="agent.open" :size="440" :gap="12">
+    <aside class="agent-panel panel" aria-label="Assistant">
       <header class="ag-head">
         <SegmentedControl
           :model-value="agent.mode"
@@ -375,5 +376,5 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKey));
         </footer>
       </template>
     </aside>
-  </Transition>
+  </SlidePanel>
 </template>

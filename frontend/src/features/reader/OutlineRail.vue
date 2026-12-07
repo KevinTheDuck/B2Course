@@ -69,7 +69,7 @@ watch(
 
 <template>
   <aside
-    class="panel pane outline anim-l"
+    class="panel pane outline"
     data-pane="outline"
     :data-focused="focused ? 'true' : 'false'"
     aria-label="Steps"

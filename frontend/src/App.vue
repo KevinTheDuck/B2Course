@@ -441,9 +441,12 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
           </div>
         </div>
 
-        <!-- CONTENT -->
-        <div class="content">
-          <RouterView />
+        <!-- CONTENT, with the assistant docked beside it -->
+        <div class="main-body">
+          <div class="content">
+            <RouterView />
+          </div>
+          <AgentPanel />
         </div>
       </div>
     </div>
@@ -511,7 +514,6 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
     <ExCommandBar />
     <JumpPalette />
     <SettingsModal :open="vim.settingsOpen" @close="vim.settingsOpen = false" />
-    <AgentPanel />
     <Transition leave-active-class="leave-pop">
     <div
       v-if="askFloat"

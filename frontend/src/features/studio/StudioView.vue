@@ -14,6 +14,7 @@ import ReaderPane from "@/features/reader/ReaderPane.vue";
 import FileTree from "@/features/workspace/FileTree.vue";
 import CodeEditor from "@/features/workspace/CodeEditor.vue";
 import OutputPanel from "@/features/workspace/OutputPanel.vue";
+import SlidePanel from "@/shared/components/SlidePanel.vue";
 
 const route = useRoute();
 const router = useRouter();
@@ -39,6 +40,10 @@ const treeRef = ref<InstanceType<typeof FileTree> | null>(null);
 const outputRef = ref<InstanceType<typeof OutputPanel> | null>(null);
 
 const dragging = ref<null | "v" | "h">(null);
+/** The studio's inner width, so the workspace panel can be given a size in px to slide with. */
+const studioWidth = ref(1200);
+let studioObs: ResizeObserver | null = null;
+const wsPanelPx = computed(() => Math.round((Math.max(0, studioWidth.value - 24) * wsWidthPct.value) / 100) + 12);
 let dragStartX = 0;
 let dragStartY = 0;
 let dragStartW = 50;
@@ -213,6 +218,11 @@ function jumpToDiagnostic(file: string, line: number, col: number) {
 onMounted(() => {
   window.addEventListener("pointermove", onPointerMove);
   window.addEventListener("pointerup", endDrag);
+  if (studioEl.value) {
+    studioWidth.value = studioEl.value.clientWidth;
+    studioObs = new ResizeObserver(([e]) => (studioWidth.value = e.contentRect.width + 24));
+    studioObs.observe(studioEl.value);
+  }
 
   vim.registerStudioActions({
     isStudioActive: () => true,
@@ -336,6 +346,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("pointermove", onPointerMove);
   window.removeEventListener("pointerup", endDrag);
+  studioObs?.disconnect();
   vim.registerStudioActions(null);
   ws.closeEvents();
 });
@@ -347,9 +358,8 @@ onUnmounted(() => {
     class="studio"
     :class="{ dragging: !!dragging, rows: dragging === 'h' }"
   >
-    <Transition leave-active-class="leave-l">
+    <SlidePanel side="left" :open="outlineOpen && !wsMax" :size="220" :gap="12">
     <OutlineRail
-      v-if="outlineOpen && !wsMax"
       :steps="courses.steps"
       :current-idx="courses.currentStepIdx"
       :kbd-cursor-idx="outlineCursor"
@@ -361,7 +371,7 @@ onUnmounted(() => {
       @hide="outlineOpen = false"
       @select="(i) => courses.selectStep(i)"
     />
-    </Transition>
+    </SlidePanel>
 
     <ReaderPane
       v-if="!wsMax"
@@ -393,22 +403,23 @@ onUnmounted(() => {
       "
     />
 
+    <SlidePanel
+      side="right"
+      :open="wsOpen"
+      :size="wsPanelPx"
+      :fill="wsMax"
+      :instant="dragging === 'v'"
+    >
+    <div class="ws-slot">
     <div
-      v-if="wsOpen && !wsMax"
+      v-if="!wsMax"
       class="vdiv"
       role="separator"
       aria-orientation="vertical"
       @pointerdown="(e) => startDrag('v', e)"
       @dblclick="wsWidthPct = 50"
     />
-
-    <Transition leave-active-class="leave-r">
-    <section
-      v-if="wsOpen"
-      class="ws anim-r"
-      :style="{ flex: wsMax ? '1 1 auto' : `0 0 ${wsWidthPct}%` }"
-      aria-label="Workspace"
-    >
+    <section class="ws" aria-label="Workspace">
       <div class="panel pane ws-main">
         <div class="ws-toolbar">
           <div class="ws-left">
@@ -551,15 +562,14 @@ onUnmounted(() => {
         </div>
 
         <div class="ws-body">
-          <Transition leave-active-class="leave-l">
+          <SlidePanel side="left" :open="treeOpen" :size="215">
           <FileTree
-            v-if="treeOpen"
             ref="treeRef"
             :focused="vim.focusPane === 'tree'"
             @focus="vim.setFocusPane('tree')"
             @opened-file="vim.setFocusPane('editor')"
           />
-          </Transition>
+          </SlidePanel>
           <CodeEditor
             :focused="vim.focusPane === 'editor'"
             @focus="vim.setFocusPane('editor')"
@@ -567,7 +577,8 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <template v-if="outOpen">
+      <SlidePanel side="bottom" :open="outOpen" :size="outHeightPx + 12" :instant="dragging === 'h'">
+      <div class="out-slot">
         <div
           class="hdiv"
           role="separator"
@@ -582,9 +593,11 @@ onUnmounted(() => {
           @focus="vim.setFocusPane('output')"
           @jump-diag="jumpToDiagnostic"
         />
-      </template>
+      </div>
+      </SlidePanel>
     </section>
-    </Transition>
+    </div>
+    </SlidePanel>
 
     <ConfirmModal
       :open="confirmReset"

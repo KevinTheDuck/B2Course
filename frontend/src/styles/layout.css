@@ -552,6 +552,8 @@
 .app[data-motion='reduced'] .topbar-shell,
 .app[data-motion='reduced'] .page-header,
 .app[data-motion='reduced'] .zen-handle,
+.app[data-motion='reduced'] .slide-shell,
+.app[data-motion='reduced'] .slide-inner,
 .app[data-motion='reduced'] .studio,
 .app[data-motion='reduced'] .page,
 .app[data-motion='reduced'] .reader-head {
@@ -674,6 +676,8 @@
   padding: 0 12px 12px;
   height: 100%;
   min-height: 0;
+  /* Panels sliding out past the edge must not make the page scroll. */
+  overflow: clip;
   transition: padding-top 0.34s var(--ease);
 }
 .app[data-zen='on'] .studio {
@@ -721,7 +725,6 @@
 .outline {
   flex: 0 0 220px;
   height: 100%;
-  margin-right: 12px;
 }
 .outline-item {
   display: flex;
@@ -787,6 +790,18 @@
   display: flex;
   flex-direction: column;
 }
+/* The workspace's slide panel holds the divider and the workspace side by side. */
+.ws-slot {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+}
+.ws-slot > .ws { flex: 1 1 auto; }
+.out-slot {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
 .vdiv {
   flex: 0 0 12px;
   position: relative;
@@ -851,7 +866,6 @@
   display: flex;
   flex-direction: column;
   min-height: 0;
-  animation: fromL 0.25s var(--ease) both;
 }
 .sub[data-focused='true'] {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent);
@@ -1065,7 +1079,10 @@
   .app { height: auto; min-height: 100vh; overflow: visible; }
   .content { overflow: visible; }
   .studio { height: auto; flex-wrap: wrap; gap: 12px; }
-  .outline, .reader, .ws { height: auto; flex: 1 1 100% !important; margin-right: 0; }
+  .outline, .reader, .ws { height: auto; flex: 1 1 100% !important; }
+  .studio > .slide-shell { width: auto !important; height: auto; flex: 1 1 100%; }
+  .studio > .slide-shell[data-open='false'] { display: none; }
+  .studio > .slide-shell > .slide-inner { position: relative !important; width: auto !important; right: auto !important; }
   .reader { min-height: 560px; }
   .ws-main { min-height: 460px; }
   .output { flex: 0 0 260px !important; }

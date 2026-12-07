@@ -2,14 +2,6 @@
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: none; }
 }
-@keyframes fromR {
-  from { opacity: 0; transform: translateX(18px); }
-  to { opacity: 1; transform: none; }
-}
-@keyframes fromL {
-  from { opacity: 0; transform: translateX(-18px); }
-  to { opacity: 1; transform: none; }
-}
 @keyframes pop {
   0% { opacity: 0; transform: scale(0.94); }
   100% { opacity: 1; transform: none; }
@@ -60,24 +52,20 @@
 }
 
 .enter { animation: rise 0.42s var(--ease) both; }
-.anim-r { animation: fromR 0.36s var(--ease) both; }
-.anim-l { animation: fromL 0.36s var(--ease) both; }
 .pop { animation: pop 0.32s var(--spring) both; }
 
 .stagger > * { animation: rise 0.45s var(--ease) both; }
 
+/* Side panels slide in and out with SlidePanel.vue, like the sidebar. */
+
 /* Exits: the reverse of the entrances above, for a <Transition>'s leave-active-class. Prefixed
    with .app so they win over the entrance animation a component declares for itself. */
-@keyframes toL { to { opacity: 0; transform: translateX(-18px); } }
-@keyframes toR { to { opacity: 0; transform: translateX(18px); } }
 @keyframes popOut { to { opacity: 0; transform: scale(0.94); } }
 @keyframes fadeOut { to { opacity: 0; } }
 @keyframes sheetOut { to { opacity: 0; transform: translateY(10px) scale(0.97); } }
 @keyframes barOut { to { opacity: 0; transform: translate(-50%, 10px) scale(0.97); } }
 @keyframes toastOut { to { opacity: 0; transform: translate(-50%, -10px) scale(0.96); } }
 .anim-fade { animation: fade 0.2s var(--ease) both; }
-.app .leave-l { animation: toL 0.22s var(--ease) both; }
-.app .leave-r { animation: toR 0.22s var(--ease) both; }
 .app .leave-pop { animation: popOut 0.16s var(--ease) both; }
 .app .leave-fade { animation: fadeOut 0.18s var(--ease) both; }
 .app .leave-sheet { animation: sheetOut 0.18s var(--ease) both; }

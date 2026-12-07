@@ -1,31 +1,41 @@
 /* ---------------------------------------------------------------- Assistant panel */
 
+/* The panel docks beside the content in the main row, lined up with the studio panes: flush with
+   the top of the content, 12px from the bottom and the right edge. It slides in and out like the
+   sidebar (see SlidePanel). */
+.main-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: clip;
+}
+.main-body > .content { min-width: 0; }
+.agent-shell { z-index: 60; }
+.agent-shell > .slide-inner { bottom: 12px !important; }
 .agent-panel {
-  position: fixed;
-  z-index: 60;
-  top: 64px;
-  right: 12px;
-  bottom: 12px;
-  width: min(440px, calc(100vw - 24px));
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--panel);
+  transition: border-color 0.28s var(--ease), box-shadow 0.28s var(--ease), margin-top 0.34s var(--ease);
 }
-.app[data-zen='on'] .agent-panel { top: 12px; }
-/* On wide screens the panel docks beside the content instead of covering it. */
-.content { transition: margin-right 0.32s var(--ease); }
-@media (min-width: 1100px) {
-  .app[data-agent='open'] .content { margin-right: 456px; }
+/* Focus mode moves the studio panes down 14px; the assistant follows. */
+.app[data-zen='on'] .agent-panel { margin-top: 14px; }
+/* Narrower windows: the panel covers the content instead of pushing it aside. */
+@media (max-width: 1099px) {
+  .agent-shell { width: 0 !important; }
+  .agent-shell > .slide-inner { width: min(440px, calc(100vw - 24px)) !important; }
+}
+@media (max-width: 900px) {
+  .agent-shell > .slide-inner { position: fixed !important; top: 64px !important; right: 12px !important; }
+  .app[data-zen='on'] .agent-shell > .slide-inner { top: 0 !important; }
 }
 @media (max-width: 640px) {
-  .agent-panel { top: 0; right: 0; bottom: 0; width: 100vw; border-radius: 0; }
+  .agent-shell > .slide-inner { inset: 0 !important; width: 100vw !important; }
+  .agent-panel,
+  .app[data-zen='on'] .agent-panel { margin-top: 0; border-radius: 0; }
 }
-
-.agent-slide-enter-active,
-.agent-slide-leave-active { transition: transform 0.32s var(--ease), opacity 0.22s var(--ease); }
-.agent-slide-enter-from,
-.agent-slide-leave-to { transform: translateX(24px); opacity: 0; }
 
 .ag-head {
   display: flex;
