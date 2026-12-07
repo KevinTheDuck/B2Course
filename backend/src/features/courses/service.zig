@@ -142,6 +142,7 @@ pub fn listCourses(gpa: Allocator, io: std.Io, courses_dir: []const u8) ![]model
     var it = dir.iterate();
     while (try it.next(io)) |entry| {
         if (entry.kind != .directory) continue;
+        if (entry.name.len == 0 or entry.name[0] == '.') continue; // staging folders, .git, …
         const cdir = try std.fs.path.join(gpa, &.{ courses_dir, entry.name });
         defer gpa.free(cdir);
         const summary = loadCourseSummary(gpa, io, cdir) catch continue;
@@ -896,9 +897,15 @@ pub fn importCourseBundle(
     bundle_path: []const u8,
     report: *plugin_carry.InstallReport,
 ) !model.CourseSummary {
-    const tmp_dir = try std.fs.path.join(gpa, &.{ data_dir, "tmp-import" });
+    // Unpack next to the destination, not in the data folder: the final step is a rename, and a
+    // rename cannot cross drives (on Windows the app and %APPDATA% are often on different ones).
+    // Hidden staging folders are skipped when listing courses.
+    var rnd: [4]u8 = undefined;
+    io.random(&rnd);
+    const tmp_name = try std.fmt.allocPrint(gpa, ".import-{x}", .{rnd});
+    defer gpa.free(tmp_name);
+    const tmp_dir = try std.fs.path.join(gpa, &.{ courses_dir, tmp_name });
     defer gpa.free(tmp_dir);
-    std.Io.Dir.cwd().deleteTree(io, tmp_dir) catch {};
     try std.Io.Dir.cwd().createDirPath(io, tmp_dir);
     defer std.Io.Dir.cwd().deleteTree(io, tmp_dir) catch {};
 

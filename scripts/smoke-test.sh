@@ -28,6 +28,13 @@ mkdir -p "${XDG_DATA_HOME}" "${HOME}"
 
 fail() { echo "FAIL: $*" >&2; [[ -f "${WORK}/server.log" ]] && { echo "--- server log ---" >&2; tail -50 "${WORK}/server.log" >&2; }; exit 1; }
 pass() { echo "ok   $*"; }
+# Like curl -f, but keeps the response body so a failure says what the server answered.
+fetch() {
+  local out="$1"; shift
+  local code
+  code="$(curl -sS -o "${out}" -w '%{http_code}' "$@")" || return 1
+  [[ "${code}" == 2* ]] || { echo "HTTP ${code}: $(cat "${out}")" >&2; return 1; }
+}
 
 cleanup() {
   if [[ -n "${PID:-}" ]]; then kill "${PID}" 2>/dev/null || true; fi
@@ -53,8 +60,8 @@ pass "serves the UI"
 curl -fsS "${BASE}/api/v1/courses" | grep -q '"courses":\[\]' || fail "fresh install should have no courses"
 pass "fresh library is empty"
 
-curl -fsS -X POST -H 'Content-Type: application/octet-stream' --data-binary "@${BUNDLE}" \
-  "${BASE}/api/v1/courses/import/bundle" > "${WORK}/import.json" || fail "import request failed"
+fetch "${WORK}/import.json" -X POST -H 'Content-Type: application/octet-stream' --data-binary "@${BUNDLE}" \
+  "${BASE}/api/v1/courses/import/bundle" || fail "import request failed"
 grep -q '"id":"smoke-course"' "${WORK}/import.json" || fail "import: $(cat "${WORK}/import.json")"
 grep -q '"installed_plugins":\["smoke-notes"\]' "${WORK}/import.json" || fail "carried plugin not installed: $(cat "${WORK}/import.json")"
 pass "imports .b2c and installs its plugin"
@@ -77,21 +84,21 @@ grep -q '"id":"faketool"' "${WORK}/deps.json" || fail "course dependency not lis
 grep -q '"status":"missing"' "${WORK}/deps.json" || fail "fake tool should start missing: $(cat "${WORK}/deps.json")"
 pass "lists the course's dependencies"
 
-curl -fsS -X POST -H 'Content-Type: application/json' --data '{"course_id":"smoke-course","id":"faketool"}' \
-  "${BASE}/api/v1/deps/install" > "${WORK}/install.json" || fail "install request failed"
+fetch "${WORK}/install.json" -X POST -H 'Content-Type: application/json' --data '{"course_id":"smoke-course","id":"faketool"}' \
+  "${BASE}/api/v1/deps/install" || fail "install request failed"
 JOB="$(sed -n 's/.*"job_id":\([0-9]*\).*/\1/p' "${WORK}/install.json")"
 [[ -n "${JOB}" ]] || fail "install did not start: $(cat "${WORK}/install.json")"
 for _ in $(seq 1 120); do
-  curl -fsS "${BASE}/api/v1/deps/jobs/${JOB}" > "${WORK}/job.json" || fail "job request failed"
+  fetch "${WORK}/job.json" "${BASE}/api/v1/deps/jobs/${JOB}" || fail "job request failed"
   grep -q '"state":"running"' "${WORK}/job.json" || break
   sleep 0.5
 done
 grep -q '"state":"done"' "${WORK}/job.json" || fail "install failed: $(cat "${WORK}/job.json")"
-curl -fsS "${BASE}/api/v1/courses/smoke-course/deps" > "${WORK}/deps.json" || fail "deps recheck failed"
+fetch "${WORK}/deps.json" "${BASE}/api/v1/courses/smoke-course/deps" || fail "deps recheck failed"
 grep -q '"status":"ready","version":"1.2.3","where":"managed"' "${WORK}/deps.json" || fail "installed tool not found: $(cat "${WORK}/deps.json")"
 pass "downloads, verifies, unpacks and finds a dependency"
 
-curl -fsS "${BASE}/api/v1/courses/smoke-course/export" -o "${WORK}/export.b2c" || fail "export request failed"
+fetch "${WORK}/export.b2c" "${BASE}/api/v1/courses/smoke-course/export" || fail "export request failed"
 [[ "$(head -c 2 "${WORK}/export.b2c")" == "PK" ]] || fail "export is not a zip"
 pass "exports .b2c ($(wc -c < "${WORK}/export.b2c" | tr -d ' ') bytes)"
 
