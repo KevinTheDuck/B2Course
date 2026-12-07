@@ -110,24 +110,22 @@ fn dirHasBundleAssets(gpa: Allocator, io: std.Io, base: []const u8) bool {
 }
 
 fn resolveAppRoot(gpa: Allocator, io: std.Io, cwd: []const u8) ![]u8 {
-    // 1. Explicit workspace root in current working directory
-    if (dirHasBundleAssets(gpa, io, cwd)) {
-        return gpa.dupe(u8, cwd);
+    const exe_dir_opt: ?[]u8 = std.process.executableDirPathAlloc(io, gpa) catch null;
+    defer if (exe_dir_opt) |d| gpa.free(d);
+
+    // 1. Release layout: the folder the binary lives in (exe_dir/courses, exe_dir/frontend/dist).
+    //    Checked first so a release always uses its own folder, wherever it is launched from.
+    if (exe_dir_opt) |exe_dir| {
+        if (dirHasBundleAssets(gpa, io, exe_dir)) return gpa.dupe(u8, exe_dir);
     }
-    // 2. Portable bundle layout alongside executable (exe_dir/courses, exe_dir/frontend/dist)
-    if (std.process.executableDirPathAlloc(io, gpa)) |exe_dir| {
-        defer gpa.free(exe_dir);
-        if (dirHasBundleAssets(gpa, io, exe_dir)) {
-            return gpa.dupe(u8, exe_dir);
-        }
-        // 3. Repo development build layout (backend/zig-out/bin/b2course -> repo root)
+    // 2. Explicit workspace root in the current working directory (dev builds, test roots).
+    if (dirHasBundleAssets(gpa, io, cwd)) return gpa.dupe(u8, cwd);
+    // 3. Repo development build layout (backend/zig-out/bin/b2course -> repo root).
+    if (exe_dir_opt) |exe_dir| {
         if (std.fs.path.resolve(gpa, &.{ exe_dir, "..", "..", ".." })) |dev_root| {
-            if (dirHasBundleAssets(gpa, io, dev_root)) {
-                return dev_root;
-            }
+            if (dirHasBundleAssets(gpa, io, dev_root)) return dev_root;
             gpa.free(dev_root);
         } else |_| {}
-    } else |_| {}
-
+    }
     return gpa.dupe(u8, cwd);
 }

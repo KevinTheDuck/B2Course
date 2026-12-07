@@ -35,7 +35,9 @@ pub const c = struct {
         index: c_int,
         value: [*]const u8,
         n: c_int,
-        destructor: sqlite3_destructor_type,
+        /// Declared as an integer: SQLITE_TRANSIENT is the sentinel -1, which isn't a valid
+        /// (aligned) function pointer on every target. Same size and register as a pointer.
+        destructor: isize,
     ) c_int;
     pub extern "c" fn sqlite3_bind_int64(stmt: *sqlite3_stmt, index: c_int, value: i64) c_int;
     pub extern "c" fn sqlite3_column_text(stmt: *sqlite3_stmt, iCol: c_int) ?[*]const u8;
@@ -181,8 +183,8 @@ pub const Stmt = struct {
     }
 
     pub fn bindText(self: *Stmt, index: c_int, text: []const u8) !void {
-        const transient: c.sqlite3_destructor_type = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
-        const rc = c.sqlite3_bind_text(self.stmt, index, text.ptr, @intCast(text.len), transient);
+        const sqlite_transient: isize = -1; // SQLite copies the text before returning
+        const rc = c.sqlite3_bind_text(self.stmt, index, text.ptr, @intCast(text.len), sqlite_transient);
         if (rc != c.SQLITE_OK) return error.SqliteBindFailed;
     }
 

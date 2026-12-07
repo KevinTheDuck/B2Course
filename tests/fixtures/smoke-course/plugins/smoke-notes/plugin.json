@@ -1,0 +1,7 @@
+{
+  "id": "smoke-notes",
+  "name": "Smoke Notes",
+  "version": "0.1.0",
+  "description": "Placeholder plugin carried by the smoke-test course, to check that importing a course installs the plugins it carries.",
+  "capabilities": ["authoring-hook"]
+}

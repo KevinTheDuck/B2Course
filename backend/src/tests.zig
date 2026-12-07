@@ -3,6 +3,7 @@ const std = @import("std");
 comptime {
     _ = @import("core/json_util.zig");
     _ = @import("core/sqlite.zig");
+    _ = @import("core/zip_util.zig");
     _ = @import("features/courses/parser.zig");
     _ = @import("features/workspaces/service.zig");
     _ = @import("features/agents/providers.zig");

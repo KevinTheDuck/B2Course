@@ -1,0 +1,133 @@
+name: CI
+
+# Every push and pull request: test, build all downloads, and smoke-test them on real Linux,
+# Windows and macOS machines. A tag like v0.2.0 also publishes the downloads as a GitHub Release.
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+env:
+  ZIG_VERSION: 0.17.1
+
+jobs:
+  build:
+    name: Test and build downloads
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Backend tests
+        working-directory: backend
+        run: zig build test
+
+      - name: Frontend install and typecheck
+        working-directory: frontend
+        run: |
+          bun install --frozen-lockfile
+          bun run typecheck
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build downloads (Linux, Windows, macOS)
+        run: scripts/package-release.sh "${{ steps.version.outputs.value }}"
+
+      - name: Build smoke-test course
+        run: |
+          (cd backend && zig build)
+          root="$(mktemp -d)"
+          mkdir -p "$root/courses" "$root/plugins" "$root/frontend/dist"
+          touch "$root/frontend/dist/index.html"
+          cp -r tests/fixtures/smoke-course "$root/courses/"
+          (cd "$root" && "$GITHUB_WORKSPACE/backend/zig-out/bin/b2course" export smoke-course "$GITHUB_WORKSPACE/dist/smoke-course.b2c")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: downloads
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  smoke:
+    name: Smoke test (${{ matrix.target }})
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-x86_64, ext: tar.gz }
+          - { os: ubuntu-24.04-arm, target: linux-arm64, ext: tar.gz }
+          - { os: windows-latest, target: windows-x86_64, ext: zip }
+          - { os: macos-latest, target: macos-arm64, ext: tar.gz }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: scripts
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+          path: dist
+
+      - name: Unpack
+        run: |
+          archive="$(ls dist/b2course-*-${{ matrix.target }}.${{ matrix.ext }})"
+          mkdir -p unpacked
+          if [[ "${{ matrix.ext }}" == "zip" ]]; then
+            unzip -q "$archive" -d unpacked
+          else
+            tar -xzf "$archive" -C unpacked
+          fi
+          echo "APP_DIR=$(ls -d unpacked/b2course-*)" >> "$GITHUB_ENV"
+
+      - name: Smoke test
+        run: scripts/smoke-test.sh "$APP_DIR" dist/smoke-course.b2c
+
+  release:
+    name: Publish release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, smoke]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: downloads
+          path: dist
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -f dist/smoke-course.b2c
+          gh release create "${GITHUB_REF_NAME}" dist/* \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "B2Course ${GITHUB_REF_NAME}" \
+            --generate-notes

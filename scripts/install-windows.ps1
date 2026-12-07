@@ -1,7 +1,8 @@
 $ErrorActionPreference = "Stop"
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$RepoRoot = Resolve-Path (Join-Path $ScriptDir "..")
+# Works from a release folder (b2course.exe next to this script) or from the repo (scripts\).
+if (Test-Path (Join-Path $ScriptDir "b2course.exe")) { $RepoRoot = $ScriptDir } else { $RepoRoot = Resolve-Path (Join-Path $ScriptDir "..") }
 $InstallDir = Join-Path $env:LOCALAPPDATA "B2Course"
 
 Write-Host "Installing B2Course to $InstallDir ..."
@@ -21,10 +22,15 @@ if (-not (Test-Path $ExeSrc)) {
 }
 
 Copy-Item -Force $ExeSrc (Join-Path $InstallDir "b2course.exe")
-foreach ($dir in @("courses", "plugins")) {
-  $dst = Join-Path $InstallDir $dir
+# Keep the learner's courses and any plugins that imported courses installed; only refresh the
+# built-in plugins this package ships.
+foreach ($dir in @("courses", "plugins", "sources")) {
+  New-Item -ItemType Directory -Force -Path (Join-Path $InstallDir $dir) | Out-Null
+}
+Get-ChildItem -Directory (Join-Path $RepoRoot "plugins") | ForEach-Object {
+  $dst = Join-Path (Join-Path $InstallDir "plugins") $_.Name
   if (Test-Path $dst) { Remove-Item -Recurse -Force $dst }
-  Copy-Item -Recurse -Force (Join-Path $RepoRoot $dir) $dst
+  Copy-Item -Recurse -Force $_.FullName $dst
 }
 $distDst = Join-Path $InstallDir "frontend\dist"
 if (Test-Path $distDst) { Remove-Item -Recurse -Force $distDst }

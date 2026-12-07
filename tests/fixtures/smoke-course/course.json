@@ -1,0 +1,13 @@
+{
+  "id": "smoke-course",
+  "title": "Smoke Test Course",
+  "short_title": "Smoke",
+  "description": "Tiny course used by CI to check that a fresh install can import, list, open and export a course. Public domain (CC0).",
+  "author": "B2Course",
+  "language": "",
+  "version": "0.1.0",
+  "plugins": ["smoke-notes"],
+  "chapters": [
+    {"id": "01-hello", "number": 1, "title": "Hello", "summary": "One step of plain reading.", "estimated_minutes": 1}
+  ]
+}

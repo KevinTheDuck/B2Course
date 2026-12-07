@@ -2,15 +2,23 @@
 
 A lightweight, local, plugin-driven interactive learning platform built with **Zig 0.17.1**, **Vue 3 + TypeScript**, **OpenAPI 3.1**, and an **MCP + CLI agent conversion pipeline** that transfers technical books **uncompressed and verbatim** into interactive courses with active checks, labs, and diagrams.
 
-## Quick Start (Non-Technical Users — Linux & Windows)
+## Download and run (Linux, Windows, macOS)
 
-- **Portable / Repo Double-Click Launch**:
-  - **Linux**: Double-click [start.sh](file:///home/zenith/Documents/B2Course/start.sh) (or run `./start.sh`), or double-click the `b2course` binary directly — it starts the local app and opens your web browser automatically.
-  - **Windows**: Double-click `start.bat` or `b2course.exe`.
-- **One-Click App Menu / Desktop Shortcut Installers**:
-  - **Linux**: Run `./scripts/install-linux.sh` to install into `~/.local/share/b2course-app` and add **B2Course** to your application launcher.
-  - **Windows**: Right-click `scripts/install-windows.ps1` -> *Run with PowerShell* to install to `%LOCALAPPDATA%\B2Course` with Start Menu and Desktop shortcuts.
-- **Create a Shareable Portable Folder**: Run `./scripts/package-portable.sh` to generate a self-contained folder (`dist/b2course-linux-x86_64/`) and `.tar.gz` archive ready to copy and run anywhere.
+Get the archive for your system from the [Releases page](https://github.com/KevinTheDuck/B2Course/releases), unpack it, and start it:
+
+| System | Download | Start |
+|---|---|---|
+| Linux (any distro, x86_64 / ARM64) | `b2course-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | `./start.sh`, or `./install-linux.sh` for an app-menu entry |
+| Windows (x86_64) | `b2course-<version>-windows-x86_64.zip` | `start.bat`, or right-click `install-windows.ps1` > Run with PowerShell for shortcuts |
+| macOS (Apple Silicon / Intel) | `b2course-<version>-macos-arm64.tar.gz` / `-macos-x86_64.tar.gz` | `start.command` (first time: right-click > Open) |
+
+The app is a single ~3 MB binary with nothing else to install. It opens in your browser. Courses are added from the Library (**Import .b2c** or **Clone Git**); the plugins a course needs come with it. Running a course's labs may need that course's toolchain (for example Go or a C++ compiler) and Python 3 for the built-in runner plugins.
+
+## Releases and CI
+
+- Every push and pull request runs `.github/workflows/ci.yml`: backend tests, frontend typecheck, builds for all five targets, and a smoke test (start, import a course with a carried plugin, open, export) on real Linux x86_64/ARM64, Windows and macOS machines.
+- Pushing a tag like `v0.2.0` also publishes the downloads and `SHA256SUMS` as a GitHub Release.
+- Build the same downloads locally: `ZIG=/path/to/zig scripts/package-release.sh 0.2.0` (output in `dist/`). Smoke-test one: `scripts/smoke-test.sh <unpacked-folder> <course.b2c>`.
 
 ## Repository Layout (Feature-First)
 
