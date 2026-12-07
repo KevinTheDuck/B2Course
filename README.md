@@ -1,92 +1,190 @@
 # B2Course
 
-A lightweight, local, plugin-driven interactive learning platform built with **Zig 0.17.1**, **Vue 3 + TypeScript**, **OpenAPI 3.1**, and an **MCP + CLI agent conversion pipeline** that transfers technical books **uncompressed and verbatim** into interactive courses with active checks, labs, and diagrams.
+B2Course turns technical books into interactive courses and runs them locally. Each chapter becomes a sequence of focused steps with quick checks, diagrams and coding labs that compile and test in a real toolchain. Everything runs on your machine from a single binary and opens in your browser.
 
-## Download and run (Linux, Windows, macOS)
+- **Local first.** One small executable, no account, no cloud service. Progress is stored on your machine.
+- **Plugin driven.** Runners, lesson blocks and writing styles are plugins. A course carries the plugins it needs.
+- **Assistant ready.** Optional tutor, course author and plugin builder assistants run through the Claude Code, Codex or Gemini CLI.
 
-Get the archive for your system from the [Releases page](https://github.com/KevinTheDuck/B2Course/releases), unpack it, and start it:
+## Contents
 
-| System | Download | Start |
-|---|---|---|
-| Linux (any distro, x86_64 / ARM64) | `b2course-<version>-linux-x86_64.tar.gz` / `-linux-arm64.tar.gz` | `./start.sh`, or `./install-linux.sh` for an app-menu entry |
-| Windows (x86_64) | `b2course-<version>-windows-x86_64.zip` | `start.bat`, or right-click `install-windows.ps1` > Run with PowerShell for shortcuts |
-| macOS (Apple Silicon / Intel) | `b2course-<version>-macos-arm64.tar.gz` / `-macos-x86_64.tar.gz` | `start.command` (first time: right-click > Open) |
+- [Getting started](#getting-started)
+- [Using the app](#using-the-app)
+- [Building from source](#building-from-source)
+- [Command line](#command-line)
+- [Dependencies](#dependencies)
+- [Reported limitations](#reported-limitations)
+- [Repository layout](#repository-layout)
+- [Releases and CI](#releases-and-ci)
 
-The app is a single ~3 MB binary with nothing else to install. It opens in your browser. Courses are added from the Library (**Import .b2c** or **Clone Git**); the plugins a course needs come with it. Running a course's labs may need tools such as Go, a C++ compiler or Python; the course's **Environment** dialog lists them and installs what it can (see below).
+## Getting started
+
+Download the archive for your system from the [Releases page](https://github.com/KevinTheDuck/B2Course/releases), unpack it and run the start script.
+
+| System | Archive | Start |
+| --- | --- | --- |
+| Linux (x86_64, ARM64) | `b2course-<version>-linux-<arch>.tar.gz` | `./start.sh` |
+| Windows (x86_64) | `b2course-<version>-windows-x86_64.zip` | `start.bat` |
+| macOS (Apple Silicon, Intel) | `b2course-<version>-macos-<arch>.tar.gz` | `start.command` (first launch: right-click, then **Open**) |
+
+The app starts a local server on `127.0.0.1:7420` and opens it in your browser. To add a menu entry or desktop shortcut, run `install-linux.sh` on Linux or `install-windows.ps1` (right-click, **Run with PowerShell**) on Windows.
+
+### Add a course
+
+Open the **Library** and choose **Import .b2c** for a course file or **Clone Git** for a course repository. Plugins bundled with the course are installed with it.
+
+### Install lab tools
+
+Labs need the toolchain for their language, such as Go, a C++23 compiler or Python. Open a course and choose **Environment** to see what is missing. B2Course downloads and verifies what it can and shows the package manager command for the rest.
+
+### Enable the assistants (optional)
+
+Install and sign in to one of the supported CLIs. B2Course detects it automatically.
+
+| Provider | CLI |
+| --- | --- |
+| Anthropic | [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) |
+| OpenAI | [Codex CLI](https://github.com/openai/codex) (`codex`) |
+| Google | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`gemini`) |
+
+### Where data is stored
+
+| System | Location |
+| --- | --- |
+| Linux, macOS | `$XDG_DATA_HOME/b2course`, or `~/.local/share/b2course` |
+| Windows | `%APPDATA%\b2course` |
+
+Use `--data-dir <path>` to keep data somewhere else.
+
+## Using the app
+
+| Area | Purpose |
+| --- | --- |
+| **Library** | Your courses, learning time, streak and activity. |
+| **Course** | Chapter list, progress ledger and the course environment. |
+| **Studio** | Read a chapter step by step beside an editor, file tree and test output. |
+| **Plugins** | Installed plugins and any reported limitations. |
+| **Author** | Convert a book into a course with the authoring pipeline. |
+
+Navigation lives in the sidebar on the left. Hide it with the button at its bottom or **Ctrl+\\**; it remembers your choice. On narrow windows it opens as a drawer. Appearance, including theme, theme pack, fonts, density, corner radius and motion, is set in **Settings**.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+K` | Jump to a course, chapter or command |
+| `Ctrl+J` | Open the assistant |
+| `Ctrl+\` | Show or hide the sidebar |
+| `Ctrl+Shift+H` | Focus mode (hide headers and sidebar) |
+| `Ctrl+,` | Settings |
+| `Ctrl+S` | Save the open file (Studio) |
+| `Ctrl+Enter` | Test the current lab (Studio) |
+
+Vim motions are on by default: `Space` is the leader key and `:` opens the command bar. Turn them off in **Settings** or with `:set novim`.
+
+## Building from source
+
+Requirements: [Zig 0.17.1](https://ziglang.org/download/) and [Bun](https://bun.sh).
+
+```bash
+git clone https://github.com/KevinTheDuck/B2Course.git
+cd B2Course
+./start.sh
+```
+
+On first run, `start.sh` builds the backend and frontend, then starts the app. On Windows, build the frontend once (`cd frontend && bun install && bun run build`), then run `start.bat`.
+
+### Development
+
+Run the backend and the frontend dev server in two terminals. The dev server proxies `/api` to the backend.
+
+```bash
+cd backend && zig build && ./zig-out/bin/b2course serve --no-open
+```
+
+```bash
+cd frontend && bun install && bun run dev
+```
+
+Then open `http://localhost:5173`.
+
+### Checks
+
+```bash
+cd backend && zig build test
+```
+
+```bash
+cd frontend && bun run typecheck && bun run build
+```
+
+## Command line
+
+Running `b2course` with no arguments starts the app and opens the browser.
+
+| Command | Description |
+| --- | --- |
+| `b2course serve [--port 7420] [--host 127.0.0.1] [--no-open] [--data-dir <path>]` | Start the server |
+| `b2course import <file.b2c>` | Import a course |
+| `b2course export <course-id> <file.b2c>` | Export a course |
+| `b2course validate <course-id> [--chapter <id>]` | Validate a course and run its exercise tests |
+| `b2course env <check\|setup\|clean> <course-id>` | Manage a course environment |
+| `b2course ingest <book.pdf> --book-id <id>` | Extract a book for authoring |
+| `b2course mcp` | Run the MCP server used by the assistants |
+| `b2course delete-course <course-id>` | Remove a course and its data |
+
+Run `b2course --help` for every option.
 
 ## Dependencies
 
-Plugins and courses declare what they need in a `requires` list (`plugin.json`, `course.json`). The host knows nothing about specific tools: Go, a C++ compiler, Node, Blender or a Python package all use the same schema, so a new kind of course only needs a plugin that declares its own tools.
+Courses and plugins declare the tools they need in a `requires` list in `course.json` or `plugin.json`. The schema is generic, so any toolchain can be described the same way.
 
 ```json
 "requires": [{
   "id": "go", "label": "Go toolchain", "min_version": "1.22",
   "check": { "command": ["go", "version"], "version_after": "go" },
   "install": [
-    { "type": "archive", "version": "1.27.4", "platforms": { "linux-x86_64": { "url": "https://go.dev/dl/…", "sha256": "…", "size": 70680823, "bin": ["go/bin"] } } },
+    { "type": "archive", "version": "1.27.4", "platforms": { "linux-x86_64": { "url": "https://go.dev/dl/...", "sha256": "...", "size": 70680823, "bin": ["go/bin"] } } },
     { "type": "package", "winget": "GoLang.Go", "brew": "go", "apt": "golang-go" },
     { "type": "manual", "url": "https://go.dev/dl/" }
   ]
 }]
 ```
 
-- **Effective list** for a course: its own `requires`, plus those of every plugin it uses, plus Python for plugins with a Python backend. Entries are merged by id (the highest `min_version` wins). Carried plugins bring their declarations along, so imported courses describe themselves.
-- **Install recipes:**
-  - `archive`: B2Course downloads it over https, checks the pinned `sha256`, unpacks it into `<data>/deps/<id>-<version>/` and puts its `bin` folders on `PATH` for every plugin process.
-  - `package`: shows the package-manager command for this OS for you to run.
-  - `plugin`: calls the plugin's own `deps/install` with a private `install_dir`, for tools that need their own installer (for example `rustup`). The `bin` folders and environment variables the plugin reports are applied to every plugin process afterwards.
-  - `manual`: a download link.
-  - Unknown types are skipped.
-- **Python:** a plugin command that starts with `python3`/`python` runs on a managed copy (python-build-standalone, if installed), then `B2COURSE_PYTHON`, then the system Python (3.9 or newer; the Windows Store placeholder is skipped).
-- **Built-in catalog:** `backend/src/features/deps/catalog.json` currently covers Python. A declaration without recipes is completed from it.
-- **Nothing is dropped silently.** Parts of a declaration this version can't handle are ignored, and each one shows as a warning in the Environment dialog. That covers unknown install types, archive formats, package managers, platforms and fields. The ones a newer version might support are also recorded as reported limitations.
-- **API:**
-  - `GET /api/v1/courses/{id}/deps`
-  - `GET /api/v1/deps`
-  - `POST /api/v1/deps/install`
-  - `GET /api/v1/deps/jobs/{n}`
-  - `DELETE /api/v1/deps/{id}`
+| Install type | Behavior |
+| --- | --- |
+| `archive` | Downloaded over HTTPS, checked against the pinned `sha256` and unpacked into the data folder. Its `bin` folders are added to `PATH` for plugins. |
+| `package` | Shows the package manager command for your system. |
+| `plugin` | The plugin runs its own installer into a private folder and reports the paths and variables to apply. |
+| `manual` | A download link. |
+
+A course's effective list combines its own entries with those of its plugins; the highest `min_version` wins. Plugins with a Python backend use a managed Python, then `B2COURSE_PYTHON`, then the system Python (3.9 or newer). Anything a declaration contains that this version cannot handle is shown as a warning instead of being ignored silently.
 
 ## Reported limitations
 
-When the in-app assistants (plugin builder, course author, tutor) meet something B2Course doesn't support, they don't work around it silently. They call the `report_limitation` MCP tool with the area, what's missing, details and the workaround used. Examples: an install method, a lesson feature, a plugin capability, a platform. The dependency checker records ignored declarations the same way.
+When an assistant meets something B2Course does not support yet, it records it with the `report_limitation` MCP tool instead of working around it silently. The dependency checker records ignored declarations the same way. Entries are deduplicated and listed on the **Plugins** page, each with a **Copy report** button for filing an issue. The sidebar shows the number of open entries.
 
-Entries are deduplicated, counted and stored in `<data>/limitations.json`. They show on the **Plugins** page under *Reported limitations*, each with a "Copy report" button for filing an issue. API: `GET /api/v1/limitations`, `POST /api/v1/limitations/{id}/dismiss`. A dismissed entry comes back if it is reported again.
+## Repository layout
+
+| Path | Contents |
+| --- | --- |
+| `backend/` | Zig server: HTTP API, SQLite storage, course parser, workspaces, plugin host, dependency installer, MCP server |
+| `frontend/` | Vue 3 and TypeScript app |
+| `packages/api-client/` | Typed REST and SSE client |
+| `packages/plugin-sdk/` | Plugin SDK for frontend and backend plugins |
+| `plugins/` | Bundled plugins: `cpp-runner`, `go-runner`, `interview-drill`, `condensed-style` |
+| `openapi/openapi.yaml` | OpenAPI 3.1 contract for the API |
+| `scripts/` | Release packaging, smoke test and installers |
+| `courses/` | Local course folder (courses live in their own repositories) |
 
 ## Releases and CI
 
-- Every push and pull request runs `.github/workflows/ci.yml`: backend tests, frontend typecheck, builds for all five targets, and a smoke test (start, import a course with a carried plugin, open, install a declared dependency from a local server, export) on real Linux x86_64/ARM64, Windows and macOS machines.
-- Pushing a tag like `v0.2.0` also publishes the downloads and `SHA256SUMS` as a GitHub Release.
-- Build the same downloads locally: `ZIG=/path/to/zig scripts/package-release.sh 0.2.0` (output in `dist/`). Smoke-test one: `scripts/smoke-test.sh <unpacked-folder> <course.b2c>`.
+Every push and pull request runs the backend tests, the frontend typecheck, builds for all five targets and a smoke test on Linux, Windows and macOS. Pushing a version tag such as `v0.2.0` publishes the archives and `SHA256SUMS` as a GitHub Release.
 
-## Repository Layout (Feature-First)
-
-- `openapi/openapi.yaml` — Single-source-of-truth OpenAPI 3.1 API & SSE contract
-- `packages/api-client/` — Typed TypeScript REST + SSE client (`@b2course/api-client`)
-- `packages/plugin-sdk/` — Typed Frontend & Backend Plugin SDK (`@b2course/plugin-sdk`)
-- `backend/` — Zig `0.17.1` server, SQLite persistence, course parser/validator, workspace manager, plugin RPC host, book ingestor, and MCP stdio server
-  - `src/core/` — `config`, `http_server`, `json_util`, `sqlite`, `process_runner`, `zip_util`
-  - `src/features/` — `courses`, `workspaces`, `runner`, `plugins`, `progress`, `pipeline`, `mcp`
-- `plugins/`
-  - `cpp-runner/` — Dual-mode C++23 runner supporting both `modules` (`import std;` + `.cppm`) and `headers` (`#include`) profiles with cached `std` module builds
-  - `interview-drill/` — Reusable deep-theory interview question plugin (`:::plugin:interview-drill:question`) with rubric self-check, model answer, and interviewer follow-up traps
-- `courses/` — Git-native courses (`course.json`, `ledger.json`, `chapters/*/lesson.md`, `exercises/`)
-
-## Quick Start
+To build the release archives locally:
 
 ```bash
-# Build & test the Zig 0.17.1 backend
-cd backend && zig build && zig build test
-
-# Run the C++23 dual-mode runner self-test
-python3 plugins/cpp-runner/tests/test_cpp_runner.py
-
-# Start the local HTTP + SSE API server
-./backend/zig-out/bin/b2course serve --port 7420
-
-# Ingest a book deterministically (0 LLM tokens)
-./backend/zig-out/bin/b2course ingest "docs/sample_book/Professional C++ (Marc Gregoire).pdf" --book-id professional-cpp-6e
-
-# Validate and run all exercise tests for a chapter
-./backend/zig-out/bin/b2course validate professional-cpp-6e --chapter 01-crash-course
+ZIG=/path/to/zig scripts/package-release.sh 0.2.0
 ```
+
+The archives are written to `dist/`.
