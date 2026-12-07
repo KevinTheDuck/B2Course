@@ -10,7 +10,9 @@ import {
   type CodeFont,
   type UiFont,
 } from "@/features/settings/store";
-import { THEME_PACKS } from "@/features/settings/themePacks";
+import ThemePackPicker from "@/features/settings/ThemePackPicker.vue";
+import ThemePackCaption from "@/features/settings/ThemePackCaption.vue";
+import type { ThemePackMeta } from "@/features/settings/themePacks";
 import { usePluginsStore } from "@/features/plugins/store";
 
 const props = defineProps<{ open: boolean }>();
@@ -32,6 +34,8 @@ type CategoryId = "appearance" | "editor" | "vim" | "reader" | "runner";
 const activeCat = ref<CategoryId>("appearance");
 const viewMode = ref<"ui" | "json">("ui");
 const query = ref("");
+/** Theme pack named under "Theme pack": the one under the pointer, else the active one. */
+const shownPack = ref<ThemePackMeta | null>(null);
 
 const categories: Array<{ id: CategoryId; label: string; keys: string }> = [
   {
@@ -199,37 +203,13 @@ async function copyJson() {
                 </div>
               </div>
 
-              <div class="set-row set-row-stack">
+              <div class="set-row">
                 <div class="set-text">
-                  <div class="set-label">Theme Pack</div>
-                  <div class="set-desc">Palette, syntax, diagrams &amp; canvas texture</div>
+                  <div class="set-label">Theme pack</div>
+                  <ThemePackCaption v-if="shownPack" class="set-desc" :pack="shownPack" />
                 </div>
-                <div class="pack-grid" role="radiogroup" aria-label="Theme Packs">
-                  <button
-                    v-for="pack in THEME_PACKS"
-                    :key="pack.id"
-                    type="button"
-                    role="radio"
-                    class="pack-card"
-                    :class="{ active: settings.state.themePack === pack.id }"
-                    :aria-checked="settings.state.themePack === pack.id ? 'true' : 'false'"
-                    @click="(ev) => settings.setThemePackWithTransition(pack.id, ev)"
-                  >
-                    <div class="pack-strip" aria-hidden="true">
-                      <span
-                        v-for="(hex, idx) in pack.stops"
-                        :key="idx"
-                        class="pack-stop"
-                        :style="{ background: hex }"
-                      />
-                    </div>
-                    <div class="pack-meta">
-                      <span class="pack-title">{{ pack.name }}</span>
-                      <span class="pack-sub">
-                        <span class="mono">{{ pack.effect }}</span>
-                      </span>
-                    </div>
-                  </button>
+                <div class="set-ctl">
+                  <ThemePackPicker :caption="false" @shown="(p) => (shownPack = p)" />
                 </div>
               </div>
 
@@ -665,87 +645,3 @@ async function copyJson() {
     </div>
   </div>
 </template>
-
-<style scoped>
-.set-row-stack {
-  display: block;
-}
-
-.set-row-stack .set-text {
-  margin-bottom: 10px;
-}
-
-.pack-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-  align-items: start;
-}
-
-@media (max-width: 640px) {
-  .pack-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-.pack-card {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  width: 100%;
-  height: auto;
-  border-radius: var(--r-md);
-  border: 1px solid var(--line);
-  background: var(--panel-2);
-  color: var(--fg);
-  cursor: pointer;
-  text-align: left;
-  transition: border-color 0.16s, background-color 0.16s, transform 0.14s;
-}
-
-.pack-card:hover {
-  background: var(--panel-3);
-  border-color: var(--line-2);
-}
-
-.pack-card.active {
-  border-color: var(--accent);
-  background: var(--panel-3);
-  box-shadow: 0 0 0 1px var(--accent);
-}
-
-.pack-strip {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  height: 18px;
-  border-radius: var(--r-xs);
-  overflow: hidden;
-  border: 1px solid var(--line-2);
-}
-
-.pack-stop {
-  height: 100%;
-}
-
-.pack-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.pack-title {
-  font-size: 0.92em;
-  font-weight: 500;
-  color: var(--fg);
-}
-
-.pack-sub {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 0.75em;
-  color: var(--fg-3);
-  text-transform: capitalize;
-}
-</style>
