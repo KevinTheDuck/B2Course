@@ -865,7 +865,7 @@
 .scrim {
   position: fixed;
   inset: 0;
-  z-index: 30;
+  z-index: 80; /* modals cover the top bar (70) and the sidebar (72) */
   background: var(--scrim);
   backdrop-filter: blur(3px);
   animation: fade 0.2s var(--ease) both;
@@ -988,7 +988,7 @@
   position: fixed;
   left: 50%;
   top: 66px;
-  z-index: 40;
+  z-index: 95; /* stays visible above modals */
   transform: translateX(-50%);
   display: flex;
   align-items: center;
