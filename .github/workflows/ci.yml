@@ -24,7 +24,21 @@ jobs:
     name: Test and build downloads
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # The repository uses SHA-256 object IDs. actions/checkout always creates a SHA-1 repository
+      # on the runner, so it cannot fetch our commits; check out with plain git instead.
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git config --local --unset-all http.https://github.com/.extraheader
+          git checkout -q --detach "${GITHUB_SHA}"
+          git log --oneline -1
 
       - uses: mlugg/setup-zig@v2
         with:
@@ -86,11 +100,21 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            scripts
-            tests/fixtures/deps
+      # The repository uses SHA-256 object IDs. actions/checkout always creates a SHA-1 repository
+      # on the runner, so it cannot fetch our commits; check out with plain git instead.
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git config --local --unset-all http.https://github.com/.extraheader
+          git checkout -q --detach "${GITHUB_SHA}"
+          git log --oneline -1
 
       - uses: actions/download-artifact@v4
         with:
