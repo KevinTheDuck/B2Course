@@ -18,6 +18,7 @@
    itself slides and fades, and its items follow in a short stagger. */
 .rail-shell {
   --rail-w: 60px;
+  --r-item: calc(var(--r) + 2px); /* buttons and the active highlight */
   position: relative;
   z-index: 72;
   flex: none;
@@ -35,7 +36,7 @@
   flex-direction: column;
   align-items: center;
   padding: 10px 0;
-  border-radius: calc(var(--r) + 18px);
+  border-radius: calc(var(--r) * 2.5);
   border: 1px solid var(--line);
   background: var(--sheen), var(--panel);
   box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--fg) 5%, transparent);
@@ -67,7 +68,7 @@
   height: 42px;
   flex: none;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-item);
   background: none;
   color: var(--fg);
   cursor: pointer;
@@ -92,7 +93,7 @@
   left: 0;
   width: 42px;
   height: 42px;
-  border-radius: 14px;
+  border-radius: var(--r-item);
   background: var(--panel-3);
   border: 1px solid var(--line-2);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22), inset 0 1px 0 color-mix(in srgb, var(--fg) 6%, transparent);
@@ -109,7 +110,7 @@
   height: 42px;
   flex: none;
   border: 0;
-  border-radius: 14px;
+  border-radius: var(--r-item);
   background: none;
   color: var(--fg-3);
   cursor: pointer;
@@ -121,7 +122,7 @@
 .rail-btn:hover > svg { transform: scale(1.1); }
 .rail-btn:active > svg { transform: scale(0.88); }
 .rail-btn.on { color: var(--fg); }
-.rail-btn.sm { width: 38px; height: 38px; border-radius: 12px; }
+.rail-btn.sm { width: 38px; height: 38px; border-radius: calc(var(--r-item) - 2px); }
 .rail-btn.theme-btn .ti { position: absolute; display: inline-flex; }
 .rail-btn.gear:hover > svg { transform: rotate(90deg); }
 .rail-foot {
@@ -139,7 +140,7 @@
   min-width: 17px;
   height: 17px;
   padding: 0 4px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--warn);
   color: #1a1500;
   box-shadow: 0 0 0 2px var(--panel);
@@ -163,7 +164,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: 9px;
+  border-radius: max(4px, calc(var(--r) - 3px));
   border: 1px solid var(--line-2);
   background: var(--panel-2);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
@@ -233,7 +234,7 @@
   margin-right: -6px; /* cancels the gap while collapsed */
   padding: 0;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: calc(var(--r) - 1px);
   background: none;
   color: var(--fg-2);
   cursor: pointer;
@@ -276,7 +277,7 @@
   padding: 3px 6px;
   margin: 0 -6px;
   border: 0;
-  border-radius: 7px;
+  border-radius: max(3px, calc(var(--r) - 5px));
   background: none;
   font: inherit;
   cursor: pointer;
@@ -298,7 +299,7 @@
   min-height: 30px;
   min-width: 220px;
   padding: 0 6px 0 13px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--fg-3);
@@ -311,7 +312,7 @@
 .tb-search .keys { display: inline-flex; gap: 3px; }
 .tb-search:hover { border-color: var(--line-2); color: var(--fg-2); background: var(--panel-2); }
 .tb-search:active { transform: scale(0.97); }
-.ag-trigger { border-radius: 999px; }
+.ag-trigger { border-radius: var(--r-pill); }
 
 .tab-pill { min-width: 0; }
 .tb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

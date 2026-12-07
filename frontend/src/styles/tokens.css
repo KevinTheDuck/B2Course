@@ -63,6 +63,9 @@ a:hover {
   --cfs: 13px;
   --d: 1;
   --r: 12px;
+  /* Pill-shaped controls (search, Ask, badges) follow the corner radius setting: fully round
+     unless corners are set to sharp. */
+  --r-pill: 999px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 
@@ -622,7 +625,7 @@ a:hover {
 .app[data-density='compact'] { --d: 0.78; }
 .app[data-density='spacious'] { --d: 1.22; }
 
-.app[data-radius='sharp'] { --r: 4px; }
+.app[data-radius='sharp'] { --r: 4px; --r-pill: 6px; }
 .app[data-radius='round'] { --r: 18px; }
 
 .app[data-motion='reduced'] *,
