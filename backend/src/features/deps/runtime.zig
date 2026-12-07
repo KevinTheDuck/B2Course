@@ -232,6 +232,7 @@ pub const Prepared = struct {
 };
 
 pub fn prepare(gpa: Allocator, io: std.Io, argv: []const []const u8) !Prepared {
+    core_environ.refreshPath(io);
     const arena = try gpa.create(std.heap.ArenaAllocator);
     arena.* = .init(gpa);
     errdefer {

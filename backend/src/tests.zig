@@ -1,6 +1,7 @@
 const std = @import("std");
 
 comptime {
+    _ = @import("core/environ.zig");
     _ = @import("core/json_util.zig");
     _ = @import("core/sqlite.zig");
     _ = @import("core/zip_util.zig");

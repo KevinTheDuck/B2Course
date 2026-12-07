@@ -172,6 +172,7 @@ const extra_bin_dirs: []const []const u8 = switch (builtin.os.tag) {
 
 /// Whether a package manager's program is on PATH (or in its usual folder).
 pub fn managerAvailable(a: Allocator, io: std.Io, key: []const u8) bool {
+    core_environ.refreshPath(io);
     var dirs: std.ArrayList([]const u8) = .empty;
     if (core_environ.get()) |e| if (e.get("PATH")) |p| {
         var it = std.mem.tokenizeScalar(u8, p, std.fs.path.delimiter);
