@@ -1,21 +1,69 @@
-# B2Course
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
+    <img src=".github/assets/logo-light.svg" width="80" height="80" alt="B2Course logo">
+  </picture>
+</p>
+
+<h1 align="center">B2Course</h1>
+
+<p align="center">
+  Turn technical books into interactive courses and learn them locally.
+</p>
+
+<p align="center">
+  <a href="https://github.com/KevinTheDuck/B2Course/actions/workflows/ci.yml"><img src="https://github.com/KevinTheDuck/B2Course/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <img src="https://img.shields.io/badge/platforms-Linux%20%7C%20Windows%20%7C%20macOS-555" alt="Platforms: Linux, Windows, macOS">
+  <img src="https://img.shields.io/badge/Zig-0.17.1-f7a41d" alt="Zig 0.17.1">
+  <img src="https://img.shields.io/badge/Vue-3-42b883" alt="Vue 3">
+</p>
+
+<p align="center">
+  <a href="#getting-started">Getting started</a> ·
+  <a href="#using-the-app">Using the app</a> ·
+  <a href="#building-from-source">Building from source</a> ·
+  <a href="#command-line">Command line</a> ·
+  <a href="https://github.com/KevinTheDuck/B2Course/releases">Download</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/studio-light.webp">
+    <img src=".github/assets/studio-dark.webp" width="100%" alt="The B2Course studio: chapter steps, a lesson and a Go lab with passing tests">
+  </picture>
+</p>
+
+## Overview
 
 B2Course turns technical books into interactive courses and runs them locally. Each chapter becomes a sequence of focused steps with quick checks, diagrams and coding labs that compile and test in a real toolchain. Everything runs on your machine from a single binary and opens in your browser.
 
 - **Local first.** One small executable, no account, no cloud service. Progress is stored on your machine.
+- **Learn by doing.** Lessons, checks and labs sit side by side, and labs run against your installed compiler.
 - **Plugin driven.** Runners, lesson blocks and writing styles are plugins. A course carries the plugins it needs.
 - **Assistant ready.** Optional tutor, course author and plugin builder assistants run through the Claude Code, Codex or Gemini CLI.
 
-## Contents
+## Screenshots
 
-- [Getting started](#getting-started)
-- [Using the app](#using-the-app)
-- [Building from source](#building-from-source)
-- [Command line](#command-line)
-- [Dependencies](#dependencies)
-- [Reported limitations](#reported-limitations)
-- [Repository layout](#repository-layout)
-- [Releases and CI](#releases-and-ci)
+<table>
+  <tr>
+    <td width="50%"><img src=".github/assets/library.webp" alt="Library with courses, learning stats and activity"></td>
+    <td width="50%"><img src=".github/assets/course.webp" alt="Course page with chapters, progress and environment status"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Library</b><br><sub>Courses, learning time, streak and activity</sub></td>
+    <td align="center"><b>Course</b><br><sub>Chapters, progress and environment status</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src=".github/assets/reader-sidebar-hidden.webp" alt="Reader showing a diagram step with the sidebar hidden"></td>
+    <td width="50%"><img src=".github/assets/settings.webp" alt="Settings with theme packs, accent colors and fonts"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Reader</b><br><sub>Focused steps and diagrams, sidebar hidden</sub></td>
+    <td align="center"><b>Settings</b><br><sub>Theme packs, accents, fonts, density and corners</sub></td>
+  </tr>
+</table>
+
+<sub>Screenshots show a small sample course written for this README.</sub>
 
 ## Getting started
 
