@@ -312,11 +312,14 @@ watch(
       </button>
     </figcaption>
 
-    <div v-if="whyOpen && settings.state.diagramReasons && diagram.reason" class="why pop">
-      {{ diagram.reason }}
-    </div>
+    <Transition leave-active-class="leave-pop">
+      <div v-if="whyOpen && settings.state.diagramReasons && diagram.reason" class="why pop">
+        {{ diagram.reason }}
+      </div>
+    </Transition>
 
     <Teleport to=".app">
+      <Transition enter-active-class="anim-fade" leave-active-class="leave-modal">
       <div
         v-if="expanded"
         class="diagram-modal-backdrop"
@@ -349,6 +352,7 @@ watch(
           </div>
         </div>
       </div>
+      </Transition>
     </Teleport>
   </figure>
 </template>

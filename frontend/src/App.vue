@@ -512,6 +512,7 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
     <JumpPalette />
     <SettingsModal :open="vim.settingsOpen" @close="vim.settingsOpen = false" />
     <AgentPanel />
+    <Transition leave-active-class="leave-pop">
     <div
       v-if="askFloat"
       class="ask-float-group"
@@ -525,6 +526,7 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
         <AppIcon name="notes" :size="13" /> Note
       </button>
     </div>
+    </Transition>
     <ToastBanner />
   </div>
 </template>

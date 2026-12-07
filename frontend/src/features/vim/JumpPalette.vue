@@ -270,6 +270,7 @@ function onKeyDown(e: KeyboardEvent) {
 </script>
 
 <template>
+  <Transition leave-active-class="leave-modal">
   <div v-if="vim.paletteOpen" class="scrim" @mousedown.self="vim.paletteOpen = false">
     <div
       class="sheet"
@@ -337,4 +338,5 @@ function onKeyDown(e: KeyboardEvent) {
       </div>
     </div>
   </div>
+  </Transition>
 </template>

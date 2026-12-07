@@ -19,8 +19,10 @@ const toneColor = computed(() => {
 </script>
 
 <template>
+  <Transition leave-active-class="leave-toast">
   <div v-if="toast.visible" class="toast" role="status">
     <span class="dot" :style="{ background: toneColor }" />
     <span>{{ toast.message }}</span>
   </div>
+  </Transition>
 </template>

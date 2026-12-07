@@ -789,9 +789,10 @@ a:hover {
   background: transparent;
 }
 
+/* A wash of the accent that leaves text its own color: a solid accent with accent-ink text made
+   selected code unreadable (selection colors are inherited into the editor's spans). */
 .app ::selection {
-  background: var(--accent);
-  color: var(--accent-ink);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 ::view-transition-old(root),

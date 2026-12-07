@@ -347,6 +347,7 @@ onUnmounted(() => {
     class="studio"
     :class="{ dragging: !!dragging, rows: dragging === 'h' }"
   >
+    <Transition leave-active-class="leave-l">
     <OutlineRail
       v-if="outlineOpen && !wsMax"
       :steps="courses.steps"
@@ -360,6 +361,7 @@ onUnmounted(() => {
       @hide="outlineOpen = false"
       @select="(i) => courses.selectStep(i)"
     />
+    </Transition>
 
     <ReaderPane
       v-if="!wsMax"
@@ -400,6 +402,7 @@ onUnmounted(() => {
       @dblclick="wsWidthPct = 50"
     />
 
+    <Transition leave-active-class="leave-r">
     <section
       v-if="wsOpen"
       class="ws anim-r"
@@ -548,6 +551,7 @@ onUnmounted(() => {
         </div>
 
         <div class="ws-body">
+          <Transition leave-active-class="leave-l">
           <FileTree
             v-if="treeOpen"
             ref="treeRef"
@@ -555,6 +559,7 @@ onUnmounted(() => {
             @focus="vim.setFocusPane('tree')"
             @opened-file="vim.setFocusPane('editor')"
           />
+          </Transition>
           <CodeEditor
             :focused="vim.focusPane === 'editor'"
             @focus="vim.setFocusPane('editor')"
@@ -579,6 +584,7 @@ onUnmounted(() => {
         />
       </template>
     </section>
+    </Transition>
 
     <ConfirmModal
       :open="confirmReset"

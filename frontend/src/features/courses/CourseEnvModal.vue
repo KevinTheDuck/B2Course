@@ -139,6 +139,7 @@ onUnmounted(() => {
 
 <template>
   <Teleport to=".app">
+    <Transition leave-active-class="leave-modal">
     <div
       v-if="open"
       class="scrim"
@@ -300,5 +301,6 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+    </Transition>
   </Teleport>
 </template>

@@ -265,6 +265,7 @@ onUnmounted(() => {
       </div>
     </header>
 
+    <Transition leave-active-class="leave-pop">
     <div v-if="cloneOpen" class="panel pop lib-clone-bar">
       <input
         v-model="gitUrl"
@@ -292,6 +293,7 @@ onUnmounted(() => {
         <AppIcon name="close" :size="14" />
       </button>
     </div>
+    </Transition>
 
     <section v-if="courses.courses.length > 0" class="lib-overview stagger" aria-label="Your learning">
       <div class="lib-stats">

@@ -265,6 +265,7 @@ function onKeyDown(e: KeyboardEvent) {
 </script>
 
 <template>
+  <Transition leave-active-class="leave-bar">
   <div v-if="vim.exOpen" class="panel exbar">
     <div ref="sugListEl" style="max-height: 180px; overflow-y: auto; margin-bottom: 4px">
       <div
@@ -292,4 +293,5 @@ function onKeyDown(e: KeyboardEvent) {
       <span class="kbd">↵</span>
     </div>
   </div>
+  </Transition>
 </template>

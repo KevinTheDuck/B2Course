@@ -13,6 +13,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
+  <Transition leave-active-class="leave-modal">
   <div v-if="open" class="scrim" style="align-items: center" @mousedown.self="emit('cancel')">
     <div class="sheet" style="max-width: 400px; padding: 20px" role="alertdialog" :aria-label="title">
       <div style="font-size: 1.05em; font-weight: 500; margin-bottom: 6px">{{ title }}</div>
@@ -25,4 +26,5 @@ const emit = defineEmits<{
       </div>
     </div>
   </div>
+  </Transition>
 </template>

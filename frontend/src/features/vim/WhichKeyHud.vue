@@ -49,6 +49,7 @@ const items = computed(() => {
 </script>
 
 <template>
+  <Transition leave-active-class="leave-sheet">
   <div v-if="settings.state.vim && vim.pending" class="panel whichkey" role="status">
     <div
       style="
@@ -66,4 +67,5 @@ const items = computed(() => {
       <span>{{ item.label }}</span>
     </div>
   </div>
+  </Transition>
 </template>

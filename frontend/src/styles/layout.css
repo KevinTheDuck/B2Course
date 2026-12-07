@@ -301,7 +301,7 @@
   min-height: 30px;
   min-width: 220px;
   padding: 0 6px 0 13px;
-  border-radius: var(--r-pill);
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--fg-3);
@@ -314,7 +314,7 @@
 .tb-search .keys { display: inline-flex; gap: 3px; }
 .tb-search:hover { border-color: var(--line-2); color: var(--fg-2); background: var(--panel-2); }
 .tb-search:active { transform: scale(0.97); }
-.ag-trigger { border-radius: var(--r-pill); }
+.ag-trigger { border-radius: var(--r-md); } /* same corners as the theme pack button beside it */
 
 .tab-pill { min-width: 0; }
 .tb-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

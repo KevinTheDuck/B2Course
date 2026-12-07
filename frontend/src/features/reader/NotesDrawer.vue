@@ -45,6 +45,7 @@ function onInput() {
 </script>
 
 <template>
+  <Transition leave-active-class="leave-sheet">
   <div v-if="open" class="notes">
     <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px">
       <span class="pane-title">Step notes (Markdown)</span>
@@ -64,4 +65,5 @@ function onInput() {
       @input="onInput"
     />
   </div>
+  </Transition>
 </template>

@@ -7,6 +7,7 @@ import {
   lineNumbers,
   highlightActiveLine,
   highlightActiveLineGutter,
+  drawSelection,
 } from "@codemirror/view";
 import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
 import { loadLanguageForFile } from "./editorLanguages";
@@ -83,6 +84,40 @@ function buildThemeExtensions() {
       color: "var(--fg)",
       height: "100%",
     },
+    // The selection is drawn as a layer (the Vim plugin hides the native one).
+    ".cm-selectionBackground": {
+      backgroundColor: "color-mix(in srgb, var(--accent) 18%, transparent)",
+    },
+    "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
+      backgroundColor: "color-mix(in srgb, var(--accent) 28%, transparent)",
+    },
+    // Tooltips (compile errors on hover) and panels in the app's colors.
+    ".cm-tooltip": {
+      backgroundColor: "var(--panel)",
+      color: "var(--fg)",
+      border: "1px solid var(--line-2)",
+      borderRadius: "var(--r-sm)",
+      boxShadow: "var(--shadow)",
+      overflow: "hidden",
+      maxWidth: "min(560px, 80vw)",
+    },
+    ".cm-tooltip-lint": { padding: "0" },
+    ".cm-diagnostic": {
+      padding: "7px 12px 7px 10px",
+      marginLeft: "0",
+      borderLeft: "3px solid var(--fg-3)",
+      fontFamily: "var(--font-code)",
+      fontSize: "calc(var(--cfs) - 1px)",
+      lineHeight: "1.5",
+      whiteSpace: "pre-wrap",
+      color: "var(--fg)",
+    },
+    ".cm-diagnostic + .cm-diagnostic": { borderTop: "1px solid var(--line)" },
+    ".cm-diagnostic-error": { borderLeftColor: "var(--err)" },
+    ".cm-diagnostic-warning": { borderLeftColor: "var(--warn)" },
+    ".cm-diagnostic-info": { borderLeftColor: "var(--info)" },
+    ".cm-panels": { backgroundColor: "var(--panel)", color: "var(--fg)" },
+    ".cm-panels-bottom": { borderTop: "1px solid var(--line)" },
     ".cm-content": {
       caretColor: "var(--fg)",
       fontFamily: "var(--font-code)",
@@ -93,7 +128,7 @@ function buildThemeExtensions() {
       color: "var(--fg-3)",
       borderRight: "1px solid var(--line)",
     },
-  });
+  }, { dark: settings.resolvedTheme === "dark" });
 
   const highlight = syntaxHighlighting(
     HighlightStyle.define([
@@ -202,6 +237,7 @@ function initEditor() {
       lineNumCompartment.of(buildLineNumbersExtension()),
       highlightActiveLineGutter(),
       highlightActiveLine(),
+      drawSelection(),
       history(),
       tabCompartment.of([
         EditorState.tabSize.of(settings.state.tabSize),
