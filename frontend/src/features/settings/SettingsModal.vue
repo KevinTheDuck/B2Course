@@ -139,7 +139,7 @@ async function copyJson() {
 
 <template>
   <Transition leave-active-class="leave-modal">
-  <div v-if="open" class="scrim" style="padding-top: 5vh" @mousedown.self="emit('close')">
+  <div v-if="open" class="scrim" @mousedown.self="emit('close')">
     <div class="sheet settings" role="dialog" aria-label="Settings">
       <div
         style="

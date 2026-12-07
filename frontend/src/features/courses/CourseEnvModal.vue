@@ -143,7 +143,6 @@ onUnmounted(() => {
     <div
       v-if="open"
       class="scrim"
-      style="align-items: center"
       @mousedown.self="emit('close')"
     >
       <div
