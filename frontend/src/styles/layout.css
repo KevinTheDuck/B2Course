@@ -18,7 +18,9 @@
    itself slides and fades, and its items follow in a short stagger. */
 .rail-shell {
   --rail-w: 60px;
-  --r-item: calc(var(--r) + 2px); /* buttons and the active highlight */
+  /* Buttons and the active highlight sit 9px inside the rail, so their corners follow its curve. */
+  --r-item: max(var(--r-md), calc(var(--r-xl) - 9px));
+  --r-item-sm: max(var(--r-sm), calc(var(--r-xl) - 11px));
   position: relative;
   z-index: 72;
   flex: none;
@@ -36,7 +38,7 @@
   flex-direction: column;
   align-items: center;
   padding: 10px 0;
-  border-radius: calc(var(--r) * 2.5);
+  border-radius: var(--r-xl);
   border: 1px solid var(--line);
   background: var(--sheen), var(--panel);
   box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--fg) 5%, transparent);
@@ -122,7 +124,7 @@
 .rail-btn:hover > svg { transform: scale(1.1); }
 .rail-btn:active > svg { transform: scale(0.88); }
 .rail-btn.on { color: var(--fg); }
-.rail-btn.sm { width: 38px; height: 38px; border-radius: calc(var(--r-item) - 2px); }
+.rail-btn.sm { width: 38px; height: 38px; border-radius: var(--r-item-sm); }
 .rail-btn.theme-btn .ti { position: absolute; display: inline-flex; }
 .rail-btn.gear:hover > svg { transform: rotate(90deg); }
 .rail-foot {
@@ -164,7 +166,7 @@
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
-  border-radius: max(4px, calc(var(--r) - 3px));
+  border-radius: var(--r-sm);
   border: 1px solid var(--line-2);
   background: var(--panel-2);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.3);
@@ -234,7 +236,7 @@
   margin-right: -6px; /* cancels the gap while collapsed */
   padding: 0;
   border: 1px solid transparent;
-  border-radius: calc(var(--r) - 1px);
+  border-radius: var(--r-md);
   background: none;
   color: var(--fg-2);
   cursor: pointer;
@@ -277,7 +279,7 @@
   padding: 3px 6px;
   margin: 0 -6px;
   border: 0;
-  border-radius: max(3px, calc(var(--r) - 5px));
+  border-radius: var(--r-xs);
   background: none;
   font: inherit;
   cursor: pointer;
@@ -326,7 +328,7 @@
   background: none;
   color: var(--fg);
   cursor: pointer;
-  border-radius: 12px;
+  border-radius: var(--r);
   transition: transform 0.5s var(--spring);
 }
 .logo:hover {
@@ -341,7 +343,7 @@
   height: calc(38px * var(--d));
   min-height: 30px;
   padding: 0 calc(18px * var(--d));
-  border-radius: calc(var(--r) - 2px);
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--panel);
   color: var(--fg-2);
@@ -369,7 +371,7 @@
   height: calc(38px * var(--d));
   min-height: 30px;
   padding: 0 16px;
-  border-radius: calc(var(--r) - 2px);
+  border-radius: var(--r-md);
   background: var(--panel);
   border: 1px solid var(--line);
   font-size: 0.93em;
@@ -466,6 +468,8 @@
   pointer-events: none;
 }
 
+/* Focus mode: a small tab hangs from the top edge. It shows a grip; on hover or focus it grows
+   to say what it does. The text is taken out of the flow, so the grip stays exactly centered. */
 .zen-handle {
   position: fixed;
   top: 0;
@@ -474,14 +478,13 @@
   transform: translate(-50%, -110%);
   opacity: 0;
   pointer-events: none;
-  display: inline-flex;
+  display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 16px;
-  min-width: 52px;
+  height: 14px;
+  width: 64px;
   padding: 0 12px;
-  border-radius: 0 0 10px 10px;
+  border-radius: 0 0 var(--r-sm) var(--r-sm);
   border: 1px solid var(--line-2);
   border-top: 0;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
@@ -490,33 +493,39 @@
   font: inherit;
   font-size: 0.76em;
   cursor: pointer;
-  transition: transform 0.36s var(--spring), opacity 0.24s var(--ease), height 0.26s var(--spring), padding 0.26s var(--spring), background-color 0.2s, border-color 0.2s;
+  overflow: hidden;
+  transition: transform 0.36s var(--spring), opacity 0.24s var(--ease), height 0.26s var(--spring),
+    width 0.3s var(--spring), background-color 0.2s, border-color 0.2s;
 }
 .app[data-zen='on'] .zen-handle {
   transform: translate(-50%, 0);
-  opacity: 0.78;
+  opacity: 0.8;
   pointer-events: auto;
 }
 .zen-grip {
-  width: 22px;
+  width: 24px;
   height: 3px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--fg-3);
-  transition: width 0.22s var(--ease), opacity 0.18s;
+  transition: opacity 0.16s var(--ease), transform 0.22s var(--ease);
 }
-.zen-label,
-.zen-kbd {
-  max-width: 0;
-  opacity: 0;
-  overflow: hidden;
+.zen-text {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   white-space: nowrap;
-  transition: max-width 0.26s var(--ease), opacity 0.2s var(--ease);
+  opacity: 0;
+  transform: translate(-50%, -70%);
+  transition: opacity 0.2s var(--ease), transform 0.26s var(--ease);
 }
 .zen-handle:hover,
 .zen-handle:focus-visible {
-  height: 28px;
+  height: 30px;
+  width: 196px;
   opacity: 1;
-  padding: 0 12px;
   background: var(--panel-2);
   color: var(--fg);
   border-color: var(--fg-3);
@@ -524,16 +533,14 @@
 }
 .zen-handle:hover .zen-grip,
 .zen-handle:focus-visible .zen-grip {
-  width: 0;
   opacity: 0;
-  margin: 0;
+  transform: scaleX(0.4);
 }
-.zen-handle:hover .zen-label,
-.zen-handle:focus-visible .zen-label,
-.zen-handle:hover .zen-kbd,
-.zen-handle:focus-visible .zen-kbd {
-  max-width: 90px;
+.zen-handle:hover .zen-text,
+.zen-handle:focus-visible .zen-text {
   opacity: 1;
+  transform: translate(-50%, -50%);
+  transition-delay: 0.06s;
 }
 
 .app[data-motion='reduced'] .rail-shell,
@@ -629,7 +636,7 @@
   font: inherit;
   cursor: pointer;
   padding: 2px 6px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
 }
 .sb-btn:hover {
   color: var(--fg);
@@ -640,7 +647,7 @@
   font-weight: 500;
   font-size: 0.95em;
   padding: 2px 8px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--accent);
   color: var(--accent-ink);
 }
@@ -724,7 +731,7 @@
   text-align: left;
   padding: calc(9px * var(--d)) 10px;
   border: 1px solid transparent;
-  border-radius: calc(var(--r) - 4px);
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--fg-2);
   font: inherit;
@@ -877,7 +884,7 @@
 .sheet {
   position: relative;
   width: 100%;
-  border-radius: calc(var(--r) + 4px);
+  border-radius: var(--r-lg);
   background: var(--sheen), var(--panel);
   border: 1px solid var(--line-2);
   box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
@@ -899,7 +906,7 @@
   width: 100%;
   padding: 9px 12px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--fg-2);
   font: inherit;
@@ -969,7 +976,7 @@
   gap: 10px;
   align-items: baseline;
   padding: 5px 8px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-size: 0.86em;
   color: var(--fg-3);
   cursor: pointer;
@@ -994,7 +1001,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 16px;
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--panel);
   border: 1px solid var(--line-2);
   box-shadow: 0 14px 34px rgba(0, 0, 0, 0.35);

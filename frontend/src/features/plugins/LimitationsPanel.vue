@@ -146,7 +146,7 @@ defineExpose({ load });
 .lim-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
 .lim-lede { margin: 4px 0 0; font-size: 0.86em; line-height: 1.45; max-width: 640px; }
 .lim-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.lim-item { border: 1px solid var(--line); border-radius: calc(var(--r) - 3px); background: var(--panel-2); }
+.lim-item { border: 1px solid var(--line); border-radius: var(--r-md); background: var(--panel-2); }
 .lim-item.dim { opacity: 0.6; }
 .lim-row {
   width: 100%; display: flex; align-items: center; gap: 9px; padding: 8px 10px;

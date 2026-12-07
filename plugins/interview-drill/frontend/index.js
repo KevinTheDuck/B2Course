@@ -33,7 +33,7 @@ export default {
           border: 1px solid ${ctx.theme.border};
           background: ${ctx.theme.surface};
           color: ${ctx.theme.text};
-          border-radius: 12px;
+          border-radius: var(--r, 12px);
           padding: 18px 20px;
           margin: 18px 0;
           font-family: inherit;
@@ -46,7 +46,7 @@ export default {
             <span style="width:7px;height:7px;border-radius:50%;background:#FF5DE7;display:inline-block;"></span>
             <span>Interview Drill</span>
           </span>
-          <span style="font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid ${ctx.theme.border};color:${diffColor};background:${ctx.theme.bg};text-transform:lowercase;">${escapeHtml(difficulty)}</span>
+          <span style="font-size:12px;padding:2px 9px;border-radius:var(--r-pill, 999px);border:1px solid ${ctx.theme.border};color:${diffColor};background:${ctx.theme.bg};text-transform:lowercase;">${escapeHtml(difficulty)}</span>
         `;
         root.appendChild(header);
 
@@ -56,7 +56,7 @@ export default {
           for (const c of concepts) {
             const chip = document.createElement("span");
             chip.textContent = String(c);
-            chip.style.cssText = `font-size:11.5px;padding:2px 8px;border-radius:999px;background:${ctx.theme.bg};color:${ctx.theme.muted};border:1px solid ${ctx.theme.border};`;
+            chip.style.cssText = `font-size:11.5px;padding:2px 8px;border-radius:var(--r-pill, 999px);background:${ctx.theme.bg};color:${ctx.theme.muted};border:1px solid ${ctx.theme.border};`;
             tags.appendChild(chip);
           }
           root.appendChild(tags);
@@ -74,7 +74,7 @@ export default {
           textarea.value = saved.answer_text;
         }
         textarea.style.cssText = `
-          width:100%;box-sizing:border-box;padding:10px 12px;border-radius:10px;
+          width:100%;box-sizing:border-box;padding:10px 12px;border-radius:var(--r-md, 10px);
           border:1px solid ${ctx.theme.border};background:${ctx.theme.bg};
           color:${ctx.theme.text};font-family:inherit;font-size:inherit;resize:vertical;margin-bottom:10px;
         `;
@@ -87,7 +87,7 @@ export default {
         revealBtn.type = "button";
         revealBtn.textContent = "Check against rubric";
         revealBtn.style.cssText = `
-          padding:7px 14px;border-radius:10px;border:1px solid transparent;
+          padding:7px 14px;border-radius:var(--r-md, 10px);border:1px solid transparent;
           background:${ctx.theme.accent};color:${accentInk};cursor:pointer;font-weight:500;font-family:inherit;font-size:0.92em;
         `;
 
@@ -95,7 +95,7 @@ export default {
         saveBtn.type = "button";
         saveBtn.textContent = "Save attempt";
         saveBtn.style.cssText = `
-          padding:7px 14px;border-radius:10px;border:1px solid ${ctx.theme.border};
+          padding:7px 14px;border-radius:var(--r-md, 10px);border:1px solid ${ctx.theme.border};
           background:${ctx.theme.bg};color:${ctx.theme.text};cursor:pointer;font-family:inherit;font-size:0.92em;
         `;
 
@@ -103,7 +103,7 @@ export default {
         confLabel.style.cssText = `font-size:12.5px;color:${ctx.theme.muted};display:flex;align-items:center;gap:6px;margin-left:auto;`;
         confLabel.textContent = "Confidence:";
         const confSelect = document.createElement("select");
-        confSelect.style.cssText = `padding:4px 8px;border-radius:8px;border:1px solid ${ctx.theme.border};background:${ctx.theme.bg};color:${ctx.theme.text};font-family:inherit;`;
+        confSelect.style.cssText = `padding:4px 8px;border-radius:var(--r-sm, 8px);border:1px solid ${ctx.theme.border};background:${ctx.theme.bg};color:${ctx.theme.text};font-family:inherit;`;
         for (let i = 1; i <= 5; i++) {
           const opt = document.createElement("option");
           opt.value = String(i);
@@ -148,7 +148,7 @@ export default {
 
         const ansBox = document.createElement("div");
         ansBox.style.marginBottom = "12px";
-        ansBox.innerHTML = `<div style="font-size:12px;color:${ctx.theme.muted};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Model Answer</div><div style="line-height:1.65;white-space:pre-wrap;padding:10px 12px;border-radius:10px;border:1px solid ${ctx.theme.border};background:${ctx.theme.bg};">${escapeHtml(modelAnswer)}</div>`;
+        ansBox.innerHTML = `<div style="font-size:12px;color:${ctx.theme.muted};text-transform:uppercase;letter-spacing:0.06em;margin-bottom:4px;">Model Answer</div><div style="line-height:1.65;white-space:pre-wrap;padding:10px 12px;border-radius:var(--r-md, 10px);border:1px solid ${ctx.theme.border};background:${ctx.theme.bg};">${escapeHtml(modelAnswer)}</div>`;
         revealBox.appendChild(ansBox);
 
         if (traps.length > 0) {

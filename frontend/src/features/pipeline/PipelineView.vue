@@ -495,7 +495,7 @@ onMounted(async () => {
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: calc(var(--r) - 2px);
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--fg-2);

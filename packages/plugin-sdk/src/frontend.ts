@@ -1,3 +1,9 @@
+/**
+ * Colors and fonts of the current theme. Plugin UI is mounted inside the app's page, so it can
+ * also use the app's CSS variables. For corners use the radius scale, which follows the user's
+ * Corner radius setting: var(--r-xs), var(--r-sm), var(--r-md), var(--r) (cards), var(--r-lg)
+ * and var(--r-pill).
+ */
 export interface ThemeTokens {
   mode: "dark" | "light";
   bg: string;

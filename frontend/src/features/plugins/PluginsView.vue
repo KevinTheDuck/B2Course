@@ -135,7 +135,7 @@ onUnmounted(() => {
           <pre
             v-if="expandedPrompt === p.id"
             class="reveal mono"
-            style="font-size: 0.82em; white-space: pre-wrap; margin: 8px 0 0; padding: 10px 12px; border-radius: 9px; background: var(--panel-2); border: 1px solid var(--line)"
+            style="font-size: 0.82em; white-space: pre-wrap; margin: 8px 0 0; padding: 10px 12px; border-radius: var(--r-md); background: var(--panel-2); border: 1px solid var(--line)"
           >{{ p.authoring_prompt }}</pre>
         </div>
       </article>

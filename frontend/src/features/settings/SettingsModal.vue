@@ -360,15 +360,15 @@ async function copyJson() {
 
               <div class="set-row">
                 <div class="set-text">
-                  <div class="set-label">Hide page headers</div>
-                  <div class="set-desc">Focus mode (Ctrl+Shift+H)</div>
+                  <div class="set-label">Focus mode</div>
+                  <div class="set-desc">Hide the headers and sidebar (Ctrl+Shift+H)</div>
                 </div>
                 <div class="set-ctl">
                   <button
                     type="button"
                     class="sw"
                     role="switch"
-                    aria-label="Hide page headers"
+                    aria-label="Focus mode"
                     :aria-checked="settings.state.hideHeaders ? 'true' : 'false'"
                     @click="settings.state.hideHeaders = !settings.state.hideHeaders"
                   />
@@ -695,7 +695,7 @@ async function copyJson() {
   padding: 8px;
   width: 100%;
   height: auto;
-  border-radius: calc(var(--r) * 0.75);
+  border-radius: var(--r-md);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--fg);
@@ -719,7 +719,7 @@ async function copyJson() {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   height: 18px;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   border: 1px solid var(--line-2);
 }

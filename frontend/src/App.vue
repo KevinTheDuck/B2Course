@@ -453,12 +453,14 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
       class="zen-handle"
       :aria-hidden="!settings.state.hideHeaders"
       :tabindex="settings.state.hideHeaders ? 0 : -1"
-      title="Show header bar (Ctrl+Shift+H)"
+      aria-label="Exit focus mode (Ctrl+Shift+H)"
       @click="settings.state.hideHeaders = false"
     >
       <span class="zen-grip" aria-hidden="true" />
-      <span class="zen-label">Show header</span>
-      <span class="kbd zen-kbd">Ctrl+Shift+H</span>
+      <span class="zen-text">
+        <span class="zen-label">Exit focus mode</span>
+        <span class="kbd">Ctrl+Shift+H</span>
+      </span>
     </button>
 
     <!-- STATUS BAR -->
@@ -487,10 +489,10 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
           v-if="settings.state.hideHeaders"
           type="button"
           class="sb-btn"
-          title="Show headers (Ctrl+Shift+H)"
+          title="Exit focus mode (Ctrl+Shift+H)"
           @click="settings.state.hideHeaders = false"
         >
-          Show header
+          Exit focus
         </button>
         <button
           v-if="settings.state.vim"

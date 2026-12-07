@@ -64,11 +64,13 @@ const activeIdx = computed(() => props.items.findIndex((i) => i.id === props.cur
           type="button"
           class="rail-btn sm rail-stag"
           :style="{ '--i': items.length + 2 }"
-          :aria-label="settings.state.hideHeaders ? 'Show headers' : 'Focus mode'"
+          :aria-label="settings.state.hideHeaders ? 'Exit focus mode' : 'Focus mode'"
           @click="settings.state.hideHeaders = !settings.state.hideHeaders"
         >
           <AppIcon name="eyeOff" :size="17" />
-          <span class="rail-tip" role="tooltip">Focus mode <span class="kbd">Ctrl+Shift+H</span></span>
+          <span class="rail-tip" role="tooltip">
+            {{ settings.state.hideHeaders ? "Exit focus mode" : "Focus mode" }} <span class="kbd">Ctrl+Shift+H</span>
+          </span>
         </button>
         <button
           type="button"

@@ -121,7 +121,7 @@ onUnmounted(() => {
   grid-template-columns: repeat(4, 1fr);
   width: 18px;
   height: 11px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   border: 0;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);
@@ -183,7 +183,7 @@ onUnmounted(() => {
   gap: 9px;
   width: 100%;
   padding: 6px 8px;
-  border-radius: calc(var(--r) * 0.65);
+  border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--panel-2);
   color: var(--fg);
@@ -207,7 +207,7 @@ onUnmounted(() => {
   grid-template-rows: repeat(5, 1fr);
   width: 12px;
   height: 30px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   overflow: hidden;
   border: 0;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.25);

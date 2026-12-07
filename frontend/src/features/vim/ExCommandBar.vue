@@ -25,8 +25,8 @@ const ALL_COMMANDS: ExSuggestion[] = [
   { cmd: "theme dark", desc: "Dark theme" },
   { cmd: "theme light", desc: "Light theme" },
   { cmd: "theme system", desc: "System theme" },
-  { cmd: "zen", desc: "Hide page headers" },
-  { cmd: "header", desc: "Show page headers" },
+  { cmd: "zen", desc: "Enter focus mode" },
+  { cmd: "header", desc: "Exit focus mode" },
   { cmd: "sidebar", desc: "Show or hide the sidebar (Ctrl+\\)" },
   ...THEME_PACKS.map((p) => ({
     cmd: `theme ${p.id}`,

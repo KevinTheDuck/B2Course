@@ -158,9 +158,9 @@ defineExpose({
       <!-- TESTS -->
       <template v-if="ws.outTab === 'tests'">
         <div v-if="ws.runningKind === 'test'" style="padding: 4px 0">
-          <div style="height: 28px; border-radius: 8px; margin-bottom: 6px; background: var(--panel-2)" />
-          <div style="height: 28px; border-radius: 8px; margin-bottom: 6px; background: var(--panel-2)" />
-          <div style="height: 28px; border-radius: 8px; background: var(--panel-2)" />
+          <div style="height: 28px; border-radius: var(--r-sm); margin-bottom: 6px; background: var(--panel-2)" />
+          <div style="height: 28px; border-radius: var(--r-sm); margin-bottom: 6px; background: var(--panel-2)" />
+          <div style="height: 28px; border-radius: var(--r-sm); background: var(--panel-2)" />
         </div>
         <div v-else-if="tests.length === 0" class="empty">
           Click Test (or press <span class="kbd">Space</span> <span class="kbd">T</span>) to run the test suite.
