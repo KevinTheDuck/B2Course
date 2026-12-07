@@ -309,7 +309,7 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
   <div
     class="app"
     :data-theme="settings.resolvedTheme"
-    :data-theme-pack="settings.state.themePack"
+    :data-theme-pack="settings.effectivePackId"
     :data-accent="settings.state.accent"
     :data-uifont="settings.state.uiFont"
     :data-codefont="settings.state.codeFont"

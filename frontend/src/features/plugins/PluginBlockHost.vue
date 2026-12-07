@@ -117,7 +117,7 @@ watch(
     () => props.block.id,
     () => isEnabled.value,
     () => settings.resolvedTheme,
-    () => settings.state.themePack,
+    () => settings.activeThemePack,
     () => settings.state.accent,
   ],
   () => {

@@ -1,7 +1,8 @@
 import { defineStore } from "pinia";
 import { computed, reactive, ref, watch } from "vue";
 import { useToastStore } from "@/shared/toast";
-import { getThemePack, isValidThemePack, type ThemePackId } from "./themePacks";
+import { isBuiltinPack, THEME_PACKS, type ThemePackId, type ThemePackMeta } from "./themePacks";
+import { customPackCss, customToMeta, isCustomPack, MAX_CUSTOM_PACKS, type CustomPack } from "./customTheme";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type AccentName = "mono" | "sky" | "lemon" | "rose" | "mint";
@@ -18,6 +19,8 @@ export type RunnerProfile = string;
 export interface B2CourseSettings {
   theme: ThemeMode;
   themePack: ThemePackId;
+  /** Theme packs made in the theme editor. */
+  customPacks: CustomPack[];
   accent: AccentName;
   hideHeaders: boolean;
   /** The navigation rail on the left. */
@@ -50,6 +53,7 @@ export const SETTINGS_STORAGE_KEY = "b2course.settings.v1";
 export const DEFAULT_SETTINGS: B2CourseSettings = {
   theme: "dark",
   themePack: "default",
+  customPacks: [],
   accent: "mono",
   hideHeaders: false,
   sidebar: true,
@@ -82,9 +86,11 @@ function loadSavedSettings(): B2CourseSettings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<B2CourseSettings>;
     const merged = { ...DEFAULT_SETTINGS, ...parsed };
-    if (!isValidThemePack(merged.themePack)) {
-      merged.themePack = "default";
-    }
+    merged.customPacks = Array.isArray(merged.customPacks)
+      ? merged.customPacks.filter(isCustomPack).slice(0, MAX_CUSTOM_PACKS)
+      : [];
+    const known = isBuiltinPack(merged.themePack) || merged.customPacks.some((p) => p.id === merged.themePack);
+    if (!known) merged.themePack = "default";
     return merged;
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -108,7 +114,55 @@ export const useSettingsStore = defineStore("settings", () => {
     });
   }
 
-  const activeThemePack = computed(() => getThemePack(state.themePack));
+  /** The pack open in the theme editor. It is applied to the app while it is being edited. */
+  const draftPack = ref<CustomPack | null>(null);
+  /** Set to "new" or a custom pack id to ask Settings to open the theme editor. */
+  const editorRequest = ref<string | null>(null);
+
+  const allPacks = computed<ThemePackMeta[]>(() => [...THEME_PACKS, ...state.customPacks.map(customToMeta)]);
+  function packById(id: string): ThemePackMeta {
+    return allPacks.value.find((p) => p.id === id) ?? THEME_PACKS[0];
+  }
+  function isKnownPack(id: unknown): id is ThemePackId {
+    return typeof id === "string" && allPacks.value.some((p) => p.id === id);
+  }
+  /** The pack on screen: the draft while the editor is open, else the chosen one. */
+  const effectivePackId = computed<ThemePackId>(() => draftPack.value?.id ?? state.themePack);
+  const activeThemePack = computed(() =>
+    draftPack.value ? customToMeta(draftPack.value) : packById(state.themePack)
+  );
+
+  function saveCustomPack(pack: CustomPack) {
+    const copy: CustomPack = { ...pack, name: pack.name.trim() || "Untitled", stops: [...pack.stops] as CustomPack["stops"] };
+    const i = state.customPacks.findIndex((p) => p.id === pack.id);
+    if (i >= 0) state.customPacks.splice(i, 1, copy);
+    else if (state.customPacks.length < MAX_CUSTOM_PACKS) state.customPacks.push(copy);
+    else {
+      toast.show(`You can keep up to ${MAX_CUSTOM_PACKS} custom themes`, "err");
+      return false;
+    }
+    state.themePack = copy.id;
+    return true;
+  }
+  function deleteCustomPack(id: string) {
+    state.customPacks = state.customPacks.filter((p) => p.id !== id);
+    if (state.themePack === id) state.themePack = "default";
+  }
+
+  // Custom packs are plain CSS like the built-in ones, generated into one style element.
+  if (typeof document !== "undefined") {
+    const styleEl = document.createElement("style");
+    styleEl.id = "b2course-custom-packs";
+    document.head.appendChild(styleEl);
+    watch(
+      [() => state.customPacks, draftPack],
+      () => {
+        const packs = [...state.customPacks, ...(draftPack.value ? [draftPack.value] : [])];
+        styleEl.textContent = packs.map(customPackCss).join("\n");
+      },
+      { deep: true, immediate: true }
+    );
+  }
 
   const resolvedTheme = computed<"dark" | "light">(() => {
     if (state.theme === "system") return sysPrefersLight.value ? "light" : "dark";
@@ -165,10 +219,9 @@ export const useSettingsStore = defineStore("settings", () => {
   });
 
   watch(
-    [resolvedTheme, () => state.themePack],
-    ([t, packId]) => {
+    [resolvedTheme, effectivePackId, activeThemePack],
+    ([t, packId, pack]) => {
       if (typeof document !== "undefined") {
-        const pack = getThemePack(packId);
         const variant = pack[t];
         document.documentElement.dataset.theme = t;
         document.documentElement.dataset.themePack = packId;
@@ -192,7 +245,8 @@ export const useSettingsStore = defineStore("settings", () => {
   );
 
   function resetDefaults() {
-    Object.assign(state, DEFAULT_SETTINGS);
+    // Custom themes are the user's work, not a setting: a reset keeps them.
+    Object.assign(state, { ...DEFAULT_SETTINGS, customPacks: state.customPacks });
     toast.show("Settings reset to defaults", "info");
   }
 
@@ -287,6 +341,14 @@ export const useSettingsStore = defineStore("settings", () => {
   return {
     state,
     activeThemePack,
+    allPacks,
+    packById,
+    isKnownPack,
+    effectivePackId,
+    draftPack,
+    editorRequest,
+    saveCustomPack,
+    deleteCustomPack,
     resolvedTheme,
     leaderLabel,
     pluginThemeTokens,

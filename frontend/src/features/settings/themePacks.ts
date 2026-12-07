@@ -1,4 +1,6 @@
-export type ThemePackId =
+import type { TextureId } from "./customTheme";
+
+export type BuiltinPackId =
   | "default"
   | "moon-haze"
   | "moss-light"
@@ -8,6 +10,9 @@ export type ThemePackId =
   | "lantern-dusk"
   | "shrine-gate"
   | "red-horizon";
+
+/** Built-in packs, plus packs the user made in the theme editor. */
+export type ThemePackId = BuiltinPackId | `custom-${string}`;
 
 export interface MermaidPackVariables {
   primaryColor: string;
@@ -49,6 +54,9 @@ export interface ThemePackMeta {
   name: string;
   effect: string;
   stops: [string, string, string, string, string];
+  /** Set on custom packs; built-in packs name their texture in `effect`. */
+  texture?: TextureId;
+  custom?: boolean;
   dark?: ThemePackVariant;
   light?: ThemePackVariant;
 }
@@ -590,10 +598,6 @@ export const THEME_PACKS: ThemePackMeta[] = [
   },
 ];
 
-export function isValidThemePack(v: unknown): v is ThemePackId {
+export function isBuiltinPack(v: unknown): v is BuiltinPackId {
   return typeof v === "string" && THEME_PACKS.some((p) => p.id === v);
-}
-
-export function getThemePack(id: ThemePackId): ThemePackMeta {
-  return THEME_PACKS.find((p) => p.id === id) ?? THEME_PACKS[0];
 }

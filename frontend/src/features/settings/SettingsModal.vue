@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import AppIcon from "@/shared/components/AppIcon.vue";
 import SegmentedControl from "@/shared/components/SegmentedControl.vue";
 import AppSelect from "@/shared/components/AppSelect.vue";
@@ -10,7 +10,8 @@ import {
   type CodeFont,
   type UiFont,
 } from "@/features/settings/store";
-import ThemePackPicker from "@/features/settings/ThemePackPicker.vue";
+import ThemeStrips from "@/features/settings/ThemeStrips.vue";
+import ThemeEditor from "@/features/settings/ThemeEditor.vue";
 import ThemePackCaption from "@/features/settings/ThemePackCaption.vue";
 import type { ThemePackMeta } from "@/features/settings/themePacks";
 import { usePluginsStore } from "@/features/plugins/store";
@@ -36,6 +37,31 @@ const viewMode = ref<"ui" | "json">("ui");
 const query = ref("");
 /** Theme pack named under "Theme pack": the one under the pointer, else the active one. */
 const shownPack = ref<ThemePackMeta | null>(null);
+/** The theme editor: closed, "new", or the id of the custom pack being edited. */
+const editing = ref<string | null>(null);
+function openEditor(what: string) {
+  editing.value = null;
+  // A fresh editor for each request, so switching packs starts from that pack.
+  requestAnimationFrame(() => (editing.value = what));
+}
+// The top bar menu asks for the editor through the store.
+watch(
+  () => settings.editorRequest,
+  (req) => {
+    if (!req) return;
+    activeCat.value = "appearance";
+    query.value = "";
+    openEditor(req);
+    settings.editorRequest = null;
+  },
+  { immediate: true }
+);
+watch(
+  () => props.open,
+  (open) => {
+    if (!open) editing.value = null;
+  }
+);
 
 const categories: Array<{ id: CategoryId; label: string; keys: string }> = [
   {
@@ -203,14 +229,26 @@ async function copyJson() {
                 </div>
               </div>
 
-              <div class="set-row">
+              <div class="set-row set-row-stack">
                 <div class="set-text">
                   <div class="set-label">Theme pack</div>
                   <ThemePackCaption v-if="shownPack" class="set-desc" :pack="shownPack" />
                 </div>
-                <div class="set-ctl">
-                  <ThemePackPicker :caption="false" @shown="(p) => (shownPack = p)" />
-                </div>
+                <ThemeStrips
+                  :can-create="!editing"
+                  @shown="(p) => (shownPack = p)"
+                  @create="openEditor('new')"
+                  @edit="(id) => openEditor(id)"
+                />
+                <Transition name="te-open">
+                  <div v-if="editing" class="te-wrap">
+                    <ThemeEditor
+                      :key="editing"
+                      :editing-id="editing === 'new' ? null : editing"
+                      @close="editing = null"
+                    />
+                  </div>
+                </Transition>
               </div>
 
               <div class="set-row">
@@ -645,3 +683,17 @@ async function copyJson() {
     </div>
   </div>
 </template>
+
+<style scoped>
+.set-row-stack { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.set-row-stack .set-text { flex: none; }
+.te-wrap { display: grid; grid-template-rows: 1fr; }
+.te-wrap > * { min-height: 0; }
+.te-open-enter-active,
+.te-open-leave-active {
+  transition: grid-template-rows 0.42s var(--spring), opacity 0.25s var(--ease), translate 0.35s var(--ease);
+  overflow: hidden;
+}
+.te-open-enter-from,
+.te-open-leave-to { grid-template-rows: 0fr; opacity: 0; translate: 0 -6px; }
+</style>

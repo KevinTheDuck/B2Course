@@ -241,7 +241,7 @@ onUnmounted(() => {
 });
 
 watch(
-  [() => props.diagram.content, () => settings.resolvedTheme, () => settings.state.themePack],
+  [() => props.diagram.content, () => settings.resolvedTheme, () => settings.activeThemePack],
   () => {
     void renderMermaid();
   }

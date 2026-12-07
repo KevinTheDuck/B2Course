@@ -3,7 +3,6 @@ import { computed, nextTick, ref, watch } from "vue";
 import { useRouter } from "vue-router";
 import { useSettingsStore } from "@/features/settings/store";
 import { useCoursesStore } from "@/features/courses/store";
-import { getThemePack, isValidThemePack, THEME_PACKS } from "@/features/settings/themePacks";
 import { useToastStore } from "@/shared/toast";
 import { useVimStore } from "./store";
 
@@ -28,10 +27,6 @@ const ALL_COMMANDS: ExSuggestion[] = [
   { cmd: "zen", desc: "Enter focus mode" },
   { cmd: "header", desc: "Exit focus mode" },
   { cmd: "sidebar", desc: "Show or hide the sidebar (Ctrl+\\)" },
-  ...THEME_PACKS.map((p) => ({
-    cmd: `theme ${p.id}`,
-    desc: `${p.name} theme pack (${p.effect})`,
-  })),
   { cmd: "set novim", desc: "Disable Vim motions" },
   { cmd: "set vim", desc: "Enable Vim motions" },
   { cmd: "set rel", desc: "Enable relative line numbers" },
@@ -61,8 +56,13 @@ const sugIdx = ref(0);
 
 const suggestions = computed(() => {
   const q = exText.value.trim().toLowerCase();
-  if (!q) return ALL_COMMANDS.slice(0, 7);
-  return ALL_COMMANDS.filter(
+  // Theme packs, including custom ones, are listed after the fixed commands.
+  const all = [
+    ...ALL_COMMANDS,
+    ...settings.allPacks.map((p) => ({ cmd: `theme ${p.id}`, desc: `${p.name} theme pack (${p.effect})` })),
+  ];
+  if (!q) return all.slice(0, 7);
+  return all.filter(
     (s) => s.cmd.toLowerCase().includes(q) || s.desc.toLowerCase().includes(q)
   );
 });
@@ -167,8 +167,8 @@ function execute(raw: string) {
       toast.show(`Theme: ${arg}`, "info");
       return;
     }
-    if (isValidThemePack(arg)) {
-      const pack = getThemePack(arg);
+    if (settings.isKnownPack(arg)) {
+      const pack = settings.packById(arg);
       settings.setThemePackWithTransition(arg);
       toast.show(`Theme pack: ${pack.name}`, "info");
       return;

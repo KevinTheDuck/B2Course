@@ -1,12 +1,20 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from "vue";
 import { useSettingsStore } from "@/features/settings/store";
-import { THEME_PACKS } from "@/features/settings/themePacks";
-import ThemePackPicker from "@/features/settings/ThemePackPicker.vue";
+import ThemeStrips from "@/features/settings/ThemeStrips.vue";
+import { useVimStore } from "@/features/vim/store";
 
 const settings = useSettingsStore();
 const open = ref(false);
 const rootEl = ref<HTMLElement | null>(null);
+const vim = useVimStore();
+
+/** The editor lives in Settings; the menu opens it there. */
+function openEditor(what: string) {
+  open.value = false;
+  settings.editorRequest = what;
+  vim.settingsOpen = true;
+}
 
 function onDocPointerDown(ev: PointerEvent) {
   if (!open.value) return;
@@ -69,9 +77,14 @@ onUnmounted(() => {
       <div v-if="open" class="tp-menu" role="dialog" aria-label="Theme packs">
         <div class="tp-menu-head">
           <span>Theme pack</span>
-          <span class="mono tp-count">{{ THEME_PACKS.length }}</span>
+          <span class="mono tp-count">{{ settings.allPacks.length }}</span>
         </div>
-        <ThemePackPicker :columns="3" @picked="open = false" />
+        <ThemeStrips
+          :height="172"
+          @picked="open = false"
+          @create="openEditor('new')"
+          @edit="(id) => openEditor(id)"
+        />
       </div>
     </Transition>
   </div>
@@ -111,6 +124,7 @@ onUnmounted(() => {
 }
 
 .tp-menu {
+  width: min(460px, calc(100vw - 24px));
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
