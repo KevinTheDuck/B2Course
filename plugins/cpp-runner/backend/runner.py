@@ -402,6 +402,11 @@ def detect_toolchain(env_dir: Path | None = None) -> dict[str, Any]:
     search_pats: list[str] = []
     if env_dir and (env_dir / "toolchain").is_dir():
         search_pats.append(str(env_dir / "toolchain" / "include" / "c++" / "*" / "bits" / "std.cc"))
+    if gxx:
+        # libstdc++ keeps std.cc beside its headers, relative to the compiler: WinLibs
+        # mingw64/bin -> mingw64/include/c++/N, Homebrew's Cellar/gcc/N/bin -> Cellar/gcc/N/include.
+        prefix = Path(os.path.realpath(gxx)).parent.parent
+        search_pats.append(str(prefix / "include" / "c++" / "*" / "bits" / "std.cc"))
     search_pats.extend(["/usr/include/c++/*/bits/std.cc", "/usr/local/include/c++/*/bits/std.cc"])
     for pat in search_pats:
         matches = sorted(glob.glob(pat), reverse=True)
