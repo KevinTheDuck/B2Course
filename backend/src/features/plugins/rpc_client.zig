@@ -3,6 +3,7 @@ const Allocator = std.mem.Allocator;
 const process_runner = @import("../../core/process_runner.zig");
 const json_util = @import("../../core/json_util.zig");
 const manifest = @import("manifest.zig");
+const deps_runtime = @import("../deps/runtime.zig");
 
 /// Calls a backend plugin via newline-delimited JSON-RPC 2.0 over stdio.
 /// Ensures `params_json` is serialized as a single-line minified JSON frame.
@@ -32,11 +33,15 @@ pub fn callRaw(
     }
     try w.writeAll("}\n");
 
-    var out = try process_runner.runWithStdin(
+    // Managed tools on PATH, `python3` mapped to the resolved interpreter.
+    var prep = try deps_runtime.prepare(gpa, io, backend.command);
+    defer prep.deinit(gpa);
+    var out = try process_runner.runWithStdinEnv(
         gpa,
         io,
-        backend.command,
+        prep.argv,
         plugin.dir_path,
+        prep.env,
         req_buf.writer.buffered(),
         backend.timeout_ms,
         4 * 1024 * 1024,

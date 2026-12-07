@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import type { CourseEnvironmentStatus } from "@b2course/api-client";
 import AppIcon from "@/shared/components/AppIcon.vue";
+import DependencyList from "./DependencyList.vue";
 import { useToastStore } from "@/shared/toast";
 import { useCoursesStore } from "./store";
 
@@ -29,6 +30,10 @@ const status = ref<CourseEnvironmentStatus | null>(null);
 const setupLogs = ref<string[]>([]);
 const alsoCleanWorkspaces = ref(false);
 const errorMsg = ref("");
+const depList = ref<InstanceType<typeof DependencyList> | null>(null);
+/** False while a required dependency is missing or too old. */
+const depsReady = ref(true);
+const allReady = computed(() => !!status.value?.ready && depsReady.value);
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return "0 B";
@@ -48,6 +53,10 @@ function sandboxLabel(mode: string): string {
     default:
       return mode;
   }
+}
+
+async function recheckAll() {
+  await Promise.all([refresh(), depList.value?.refresh()]);
 }
 
 async function refresh() {
@@ -167,8 +176,8 @@ onUnmounted(() => {
 
           <template v-else-if="status">
             <div class="chips" style="margin-bottom: 8px">
-              <span class="chip" :class="status.ready ? 'ok' : 'warn'">
-                {{ status.ready ? "Ready" : "Setup Needed" }}
+              <span class="chip" :class="allReady ? 'ok' : 'warn'">
+                {{ allReady ? "Ready" : "Setup Needed" }}
               </span>
               <span class="chip mono">{{ sandboxLabel(status.sandbox_mode) }}</span>
               <span v-if="status.runner_plugin" class="chip mono">{{ status.runner_plugin }}</span>
@@ -195,6 +204,15 @@ onUnmounted(() => {
               </div>
             </div>
 
+            <DependencyList
+              ref="depList"
+              :course-id="courseId"
+              :active="open"
+              @changed="refresh"
+              @loaded="(d) => (depsReady = d.ready)"
+            />
+
+            <div v-if="status.items.length" class="label" style="margin: 14px 0 6px">Course environment</div>
             <div class="env-item-list">
               <div v-for="item in status.items" :key="item.id" class="env-item">
                 <span
@@ -248,7 +266,7 @@ onUnmounted(() => {
               type="button"
               class="btn sm"
               :disabled="!!busyAction || loading"
-              @click="refresh"
+              @click="recheckAll"
             >
               <AppIcon name="refresh" :size="13" />
               Recheck

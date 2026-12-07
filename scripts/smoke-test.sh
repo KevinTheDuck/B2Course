@@ -1,15 +1,19 @@
 #!/usr/bin/env bash
 # Starts an unpacked B2Course release and checks the basics a learner needs on a fresh machine:
 # the app starts, serves the UI, imports a .b2c (installing the plugins it carries), lists and
-# opens the course, and exports it again.
+# opens the course, installs the dependency the course declares (downloaded from a local server,
+# checksum-verified, unpacked, found on PATH), and exports the course again.
 #
-#   scripts/smoke-test.sh <unpacked-release-dir> <course.b2c>
+#   scripts/smoke-test.sh <unpacked-release-dir> <course.b2c> [deps-fixture-dir]
 #
-# Runs on Linux, macOS and Windows (Git Bash). Needs curl. Uses a throwaway data folder and port.
+# Runs on Linux, macOS and Windows (Git Bash). Needs curl, and Python to serve the dependency
+# fixture (tests/fixtures/deps by default). Uses a throwaway data folder and ports.
 set -euo pipefail
 
 REL="$(cd "$1" && pwd)"
 BUNDLE="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
+DEPS_FIXTURES="$(cd "${3:-$(dirname "${BASH_SOURCE[0]}")/../tests/fixtures/deps}" && pwd)"
+DEPS_PORT=7498   # must match the URLs in tests/fixtures/smoke-course/course.json
 PORT="${SMOKE_PORT:-7499}"
 BASE="http://127.0.0.1:${PORT}"
 WORK="$(mktemp -d)"
@@ -27,6 +31,7 @@ pass() { echo "ok   $*"; }
 
 cleanup() {
   if [[ -n "${PID:-}" ]]; then kill "${PID}" 2>/dev/null || true; fi
+  if [[ -n "${DEPS_PID:-}" ]]; then kill "${DEPS_PID}" 2>/dev/null || true; fi
   if command -v taskkill >/dev/null 2>&1; then taskkill //F //IM b2course.exe >/dev/null 2>&1 || true; fi
   rm -rf "${WORK}"
 }
@@ -60,6 +65,31 @@ pass "course and plugin listed"
 
 curl -fsS "${BASE}/api/v1/courses/smoke-course/chapters/01-hello" | grep -q 'Reading a course' || fail "chapter did not open"
 pass "opens a chapter"
+
+PY="$(command -v python3 || command -v python || true)"
+[[ -n "${PY}" ]] || fail "need python to serve the dependency fixture"
+"${PY}" -m http.server "${DEPS_PORT}" --bind 127.0.0.1 --directory "${DEPS_FIXTURES}" > "${WORK}/deps-server.log" 2>&1 &
+DEPS_PID=$!
+for _ in $(seq 1 40); do curl -fsS -o /dev/null "http://127.0.0.1:${DEPS_PORT}/faketool.zip" 2>/dev/null && break; sleep 0.25; done
+
+curl -fsS "${BASE}/api/v1/courses/smoke-course/deps" > "${WORK}/deps.json" || fail "deps request failed"
+grep -q '"id":"faketool"' "${WORK}/deps.json" || fail "course dependency not listed: $(cat "${WORK}/deps.json")"
+grep -q '"status":"missing"' "${WORK}/deps.json" || fail "fake tool should start missing: $(cat "${WORK}/deps.json")"
+pass "lists the course's dependencies"
+
+curl -fsS -X POST -H 'Content-Type: application/json' --data '{"course_id":"smoke-course","id":"faketool"}' \
+  "${BASE}/api/v1/deps/install" > "${WORK}/install.json" || fail "install request failed"
+JOB="$(sed -n 's/.*"job_id":\([0-9]*\).*/\1/p' "${WORK}/install.json")"
+[[ -n "${JOB}" ]] || fail "install did not start: $(cat "${WORK}/install.json")"
+for _ in $(seq 1 120); do
+  curl -fsS "${BASE}/api/v1/deps/jobs/${JOB}" > "${WORK}/job.json" || fail "job request failed"
+  grep -q '"state":"running"' "${WORK}/job.json" || break
+  sleep 0.5
+done
+grep -q '"state":"done"' "${WORK}/job.json" || fail "install failed: $(cat "${WORK}/job.json")"
+curl -fsS "${BASE}/api/v1/courses/smoke-course/deps" > "${WORK}/deps.json" || fail "deps recheck failed"
+grep -q '"status":"ready","version":"1.2.3","where":"managed"' "${WORK}/deps.json" || fail "installed tool not found: $(cat "${WORK}/deps.json")"
+pass "downloads, verifies, unpacks and finds a dependency"
 
 curl -fsS "${BASE}/api/v1/courses/smoke-course/export" -o "${WORK}/export.b2c" || fail "export request failed"
 [[ "$(head -c 2 "${WORK}/export.b2c")" == "PK" ]] || fail "export is not a zip"

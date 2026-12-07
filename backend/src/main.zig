@@ -28,6 +28,8 @@ const progress_repo_main = @import("features/progress/repository.zig");
 const activity = @import("features/progress/activity.zig");
 const plugins_enabled = @import("features/plugins/enabled.zig");
 const mcp_server = @import("features/mcp/server.zig");
+const deps_handler = @import("features/deps/handler.zig");
+const deps_runtime = @import("features/deps/runtime.zig");
 
 const ServerContext = struct {
     gpa: Allocator,
@@ -108,6 +110,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     try cfg.ensureDirectories(gpa, io);
+    deps_runtime.setDataDir(cfg.data_dir);
 
     // Double-click / zero-argument launch: start local server and open default browser
     if (pos_args.items.len == 0) {
@@ -525,6 +528,7 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
     // Agents (tutor + authoring sessions)
     if (try agents_handler.route(gpa, io, cfg, ctx.agents, req, path, query)) return;
     if (try authoring_handler.route(gpa, io, cfg, req, path, query)) return;
+    if (try deps_handler.route(gpa, io, cfg, req, path)) return;
 
     // Health & Config
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/health")) {

@@ -23,6 +23,11 @@ import type {
   CleanupResultResponse,
   CourseDetailResponse,
   CourseEnvironmentStatus,
+  CourseDependenciesResponse,
+  DependencyInstallRequest,
+  DependencyInstallResponse,
+  DependencyJob,
+  InstalledDependenciesResponse,
   CourseLedger,
   CourseListResponse,
   CourseProgressResponse,
@@ -201,6 +206,29 @@ export class B2CourseClient {
       method: "POST",
       body: JSON.stringify(body),
     });
+  }
+
+  getCourseDependencies(courseId: string): Promise<CourseDependenciesResponse> {
+    return this.request(`/api/v1/courses/${encodeURIComponent(courseId)}/deps`);
+  }
+
+  listDependencies(): Promise<InstalledDependenciesResponse> {
+    return this.request("/api/v1/deps");
+  }
+
+  installDependency(body: DependencyInstallRequest): Promise<DependencyInstallResponse> {
+    return this.request("/api/v1/deps/install", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  }
+
+  getDependencyJob(jobId: number): Promise<DependencyJob> {
+    return this.request(`/api/v1/deps/jobs/${jobId}`);
+  }
+
+  removeDependency(id: string): Promise<{ ok: boolean; removed: boolean }> {
+    return this.request(`/api/v1/deps/${encodeURIComponent(id)}`, { method: "DELETE" });
   }
 
   ensureWorkspace(body: CreateWorkspaceRequest): Promise<WorkspaceResponse> {

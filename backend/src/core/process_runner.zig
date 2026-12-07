@@ -21,6 +21,19 @@ pub fn runCapture(
     timeout_ms: u64,
     max_output_bytes: usize,
 ) !CommandOutput {
+    return runCaptureEnv(gpa, io, argv, cwd_path, null, timeout_ms, max_output_bytes);
+}
+
+/// `runCapture` with a replacement environment (null inherits the parent's).
+pub fn runCaptureEnv(
+    gpa: Allocator,
+    io: std.Io,
+    argv: []const []const u8,
+    cwd_path: ?[]const u8,
+    environ_map: ?*const std.process.Environ.Map,
+    timeout_ms: u64,
+    max_output_bytes: usize,
+) !CommandOutput {
     const cwd: std.process.Child.Cwd = if (cwd_path) |p| .{ .path = p } else .inherit;
     const timeout: std.Io.Timeout = if (timeout_ms > 0)
         .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(@intCast(timeout_ms)), .clock = .awake } }
@@ -30,6 +43,8 @@ pub fn runCapture(
     const res = std.process.run(gpa, io, .{
         .argv = argv,
         .cwd = cwd,
+        .environ_map = environ_map,
+        .create_no_window = true,
         .stdout_limit = .limited(max_output_bytes),
         .stderr_limit = .limited(max_output_bytes),
         .timeout = timeout,
@@ -68,10 +83,25 @@ pub fn runWithStdin(
     timeout_ms: u64,
     max_output_bytes: usize,
 ) !CommandOutput {
+    return runWithStdinEnv(gpa, io, argv, cwd_path, null, stdin_payload, timeout_ms, max_output_bytes);
+}
+
+/// `runWithStdin` with a replacement environment (null inherits the parent's).
+pub fn runWithStdinEnv(
+    gpa: Allocator,
+    io: std.Io,
+    argv: []const []const u8,
+    cwd_path: ?[]const u8,
+    environ_map: ?*const std.process.Environ.Map,
+    stdin_payload: []const u8,
+    timeout_ms: u64,
+    max_output_bytes: usize,
+) !CommandOutput {
     const cwd: std.process.Child.Cwd = if (cwd_path) |p| .{ .path = p } else .inherit;
     var child = try std.process.spawn(io, .{
         .argv = argv,
         .cwd = cwd,
+        .environ_map = environ_map,
         .stdin = .pipe,
         .stdout = .pipe,
         .stderr = .pipe,

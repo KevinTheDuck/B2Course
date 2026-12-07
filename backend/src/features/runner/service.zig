@@ -1,4 +1,5 @@
 const std = @import("std");
+const deps_runtime = @import("../deps/runtime.zig");
 const Allocator = std.mem.Allocator;
 const json_util = @import("../../core/json_util.zig");
 const process_runner = @import("../../core/process_runner.zig");
@@ -140,11 +141,14 @@ pub fn executeDirectory(
                 decl.run_cmd;
             if (cmd.len == 0) return formatRunnerError(gpa, chosen_profile, "Declarative runner has no command");
 
-            var out = try process_runner.runWithStdin(
+            var prep = try deps_runtime.prepare(gpa, io, cmd);
+            defer prep.deinit(gpa);
+            var out = try process_runner.runWithStdinEnv(
                 gpa,
                 io,
-                cmd,
+                prep.argv,
                 target_dir,
+                prep.env,
                 req.stdin,
                 decl.timeout_ms,
                 1024 * 1024,

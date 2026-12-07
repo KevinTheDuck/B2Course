@@ -13,6 +13,11 @@ comptime {
     _ = @import("features/authoring/courses.zig");
     _ = @import("features/progress/activity.zig");
     _ = @import("features/plugins/carry.zig");
+    _ = @import("features/deps/spec.zig");
+    _ = @import("features/deps/runtime.zig");
+    _ = @import("features/deps/install.zig");
+    _ = @import("features/deps/service.zig");
+    _ = @import("features/deps/handler.zig");
 }
 
 test "workspace id encode and decode roundtrip" {

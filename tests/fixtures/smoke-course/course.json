@@ -6,8 +6,86 @@
   "author": "B2Course",
   "language": "",
   "version": "0.1.0",
-  "plugins": ["smoke-notes"],
+  "plugins": [
+    "smoke-notes"
+  ],
+  "requires": [
+    {
+      "id": "faketool",
+      "label": "Fake tool (CI)",
+      "min_version": "1.2",
+      "check": {
+        "command": [
+          "faketool"
+        ],
+        "version_after": "faketool"
+      },
+      "install": [
+        {
+          "type": "archive",
+          "version": "1.2.3",
+          "source": "local test server",
+          "platforms": {
+            "linux-x86_64": {
+              "url": "http://127.0.0.1:7498/faketool.tar.gz",
+              "sha256": "cb2b65d0a30459e10c9b897be0ee80ad28232cf6305629eab63f6f557fead162",
+              "size": 189,
+              "bin": [
+                "faketool/bin"
+              ]
+            },
+            "linux-arm64": {
+              "url": "http://127.0.0.1:7498/faketool.tar.gz",
+              "sha256": "cb2b65d0a30459e10c9b897be0ee80ad28232cf6305629eab63f6f557fead162",
+              "size": 189,
+              "bin": [
+                "faketool/bin"
+              ]
+            },
+            "windows-x86_64": {
+              "url": "http://127.0.0.1:7498/faketool.zip",
+              "sha256": "f4053aca788016f1aeef4564ef09c74a4d14c65319b68ba5c3449994c0a7a8f8",
+              "size": 516,
+              "bin": [
+                "faketool/bin"
+              ]
+            },
+            "windows-arm64": {
+              "url": "http://127.0.0.1:7498/faketool.zip",
+              "sha256": "f4053aca788016f1aeef4564ef09c74a4d14c65319b68ba5c3449994c0a7a8f8",
+              "size": 516,
+              "bin": [
+                "faketool/bin"
+              ]
+            },
+            "macos-x86_64": {
+              "url": "http://127.0.0.1:7498/faketool.tar.gz",
+              "sha256": "cb2b65d0a30459e10c9b897be0ee80ad28232cf6305629eab63f6f557fead162",
+              "size": 189,
+              "bin": [
+                "faketool/bin"
+              ]
+            },
+            "macos-arm64": {
+              "url": "http://127.0.0.1:7498/faketool.tar.gz",
+              "sha256": "cb2b65d0a30459e10c9b897be0ee80ad28232cf6305629eab63f6f557fead162",
+              "size": 189,
+              "bin": [
+                "faketool/bin"
+              ]
+            }
+          }
+        }
+      ]
+    }
+  ],
   "chapters": [
-    {"id": "01-hello", "number": 1, "title": "Hello", "summary": "One step of plain reading.", "estimated_minutes": 1}
+    {
+      "id": "01-hello",
+      "number": 1,
+      "title": "Hello",
+      "summary": "One step of plain reading.",
+      "estimated_minutes": 1
+    }
   ]
 }

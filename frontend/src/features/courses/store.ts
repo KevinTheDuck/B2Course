@@ -249,6 +249,22 @@ export const useCoursesStore = defineStore("courses", () => {
     return client().getCourseExportUrl(courseId);
   }
 
+  function getDependencies(courseId: string) {
+    return client().getCourseDependencies(courseId);
+  }
+
+  function installDependency(courseId: string, id: string, type: "archive" | "plugin" = "archive") {
+    return client().installDependency({ course_id: courseId, id, type });
+  }
+
+  function getDependencyJob(jobId: number) {
+    return client().getDependencyJob(jobId);
+  }
+
+  function removeDependency(id: string) {
+    return client().removeDependency(id);
+  }
+
   function getEnvironment(courseId: string): Promise<CourseEnvironmentStatus> {
     return client().getCourseEnvironment(courseId);
   }
@@ -313,6 +329,10 @@ export const useCoursesStore = defineStore("courses", () => {
     importBundleFile,
     exportCourseUrl,
     getEnvironment,
+    getDependencies,
+    installDependency,
+    getDependencyJob,
+    removeDependency,
     setupEnvironment,
     cleanupEnvironment,
     deleteCourse,

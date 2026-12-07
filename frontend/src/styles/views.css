@@ -1457,3 +1457,103 @@
 .pager-num:hover { background: var(--hover); color: var(--fg); }
 .pager-num.on { background: var(--panel-3); border-color: var(--line-2); color: var(--fg); }
 .pager-gap { color: var(--fg-3); padding: 0 2px; }
+
+/* Dependencies (Env dialog) */
+.deps {
+  margin-bottom: 4px;
+}
+.deps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+  margin-bottom: 6px;
+}
+.deps-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.84em;
+}
+.deps-main {
+  flex: 1;
+  min-width: 0;
+}
+.deps-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.88em;
+}
+.deps-sub {
+  font-size: 0.8em;
+  margin-top: 2px;
+  word-break: break-word;
+}
+.deps-desc {
+  font-size: 0.8em;
+  line-height: 1.4;
+  margin: 6px 0 0;
+}
+.deps-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+.deps-host {
+  font-size: 0.78em;
+}
+.deps-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  font-size: 0.78em;
+}
+.deps-bar {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--line);
+  overflow: hidden;
+}
+.deps-bar span {
+  display: block;
+  height: 100%;
+  background: var(--ok);
+  transition: width 0.4s ease;
+}
+.deps-cmd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 0.78em;
+}
+.deps-cmd code {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 4px 8px;
+  border-radius: calc(var(--r) - 4px);
+  border: 1px solid var(--line);
+  background: var(--code-bg);
+  overflow-x: auto;
+  white-space: nowrap;
+}
+.deps-remove {
+  margin-top: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 0.78em;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.deps-remove:hover {
+  color: var(--fg);
+}

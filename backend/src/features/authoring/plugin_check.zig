@@ -8,6 +8,7 @@ const json_util = @import("../../core/json_util.zig");
 const manifest_mod = @import("../plugins/manifest.zig");
 const plugin_registry = @import("../plugins/registry.zig");
 const plugin_rpc = @import("../plugins/rpc_client.zig");
+const deps_spec = @import("../deps/spec.zig");
 
 pub const GUIDE =
     \\# B2Course plugins — what they are for
@@ -32,6 +33,17 @@ pub const GUIDE =
     \\        "requirements":{"difficulty_tiers":["easy","medium","challenging"],"checkpoint_per_step":true,"lint_pdf_artifacts":true}}}
     \\Optional: "blocks":[{"type":"question","title":"...","required_fields":["prompt"]}], "frontend":{"entry":"frontend/index.js"}, "authoring_prompt":"...".
     \\A declarative runner needs no backend: "runner":{..., "declarative":{"run_cmd":["python3","main.py"],"test_cmd":["python3","-m","unittest"],"timeout_ms":15000}}.
+    \\
+    \\## Dependencies ("requires") — declare every tool the plugin needs
+    \\Learners get Ready/Missing status and one-click installs in the Environment dialog. The host is generic: any tool (a compiler, Node, Blender, LaTeX…) uses the same schema. Python for "python3" backends is implied; don't declare it unless you need a newer version.
+    \\"requires":[{"id":"go","label":"Go toolchain","min_version":"1.22","description":"Why it is needed.",
+    \\  "check":{"command":["go","version"],"version_after":"go"},            // or an array of alternatives; or {"plugin":"self"} to answer deps/check yourself
+    \\  "install":[
+    \\    {"type":"archive","version":"1.27.4","source":"go.dev","platforms":{"linux-x86_64":{"url":"https://…tar.gz","sha256":"<64 hex>","size":70680823,"bin":["go/bin"]}}},
+    \\    {"type":"package","winget":"GoLang.Go","brew":"go","apt":"golang-go","dnf":"golang","pacman":"go"},   // shown as a command for the learner to run
+    \\    {"type":"plugin","label":"Install add-on"},                          // your backend's deps/install {"id","platform","min_version"} -> {"ok","message"}
+    \\    {"type":"manual","url":"https://go.dev/dl/"}]}]
+    \\Platforms: linux-x86_64, linux-arm64, windows-x86_64, windows-arm64, macos-x86_64, macos-arm64. Archives must be https with the publisher's real sha256 (never invent one); .tar.gz/.tgz/.tar.xz/.zip. Installed tools are put on PATH for every plugin process, so call them by name. A course can add its own "requires" in course.json with the same schema.
     \\
     \\## Runner backend protocol (newline-delimited JSON-RPC 2.0 on stdin/stdout, one request per process)
     \\Request params for runner/run and runner/test:
@@ -152,6 +164,7 @@ pub fn validateJsonAlloc(gpa: Allocator, io: std.Io, plugins_dir: []const u8, da
                 if (std.Io.Dir.cwd().readFileAlloc(io, fp, gpa, .limited(4 * 1024 * 1024))) |src| gpa.free(src) else |_| try errors.append(gpa, try std.fmt.allocPrint(gpa, "frontend entry {s} not found", .{f.entry}));
             } else try errors.append(gpa, try gpa.dupe(u8, "lesson-block needs \"frontend\":{\"entry\":\"frontend/index.js\"}."));
         }
+        try checkRequires(gpa, io, dir, has(m, "runner"), &errors, &warnings, &checks);
         if (!has(m, "runner")) break :blk;
         const r = m.runner orelse {
             try errors.append(gpa, try gpa.dupe(u8, "runner capability needs a \"runner\" section."));
@@ -314,4 +327,70 @@ fn runTemplate(
     const stderr = json_util.getObjString(res, "stderr") orelse "";
     try checks.append(gpa, try std.fmt.allocPrint(gpa, "{s} {s}: {s}{s}{s}", .{ method, label, status, if (stderr.len > 0) " — " else "", stderr[0..@min(stderr.len, 240)] }));
     return passed;
+}
+
+const known_platforms = [_][]const u8{ "linux-x86_64", "linux-arm64", "windows-x86_64", "windows-arm64", "macos-x86_64", "macos-arm64" };
+
+/// Checks the plugin's `requires` declarations (see the guide's Dependencies section).
+fn checkRequires(
+    gpa: Allocator,
+    io: std.Io,
+    dir: []const u8,
+    is_runner: bool,
+    errors: *std.ArrayList([]u8),
+    warnings: *std.ArrayList([]u8),
+    checks: *std.ArrayList([]u8),
+) !void {
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const path = try std.fs.path.join(a, &.{ dir, "plugin.json" });
+    const raw = std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(2 * 1024 * 1024)) catch return;
+    const root = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch return;
+    const arr = json_util.getObjArray(root, "requires") orelse {
+        if (is_runner) try warnings.append(gpa, try gpa.dupe(u8, "Runner without \"requires\": declare the toolchain it needs so learners get a status and an install button."));
+        return;
+    };
+    for (arr, 0..) |item, i| {
+        const id = json_util.getObjString(item, "id") orelse "";
+        if (!deps_spec.isSafeDepId(id)) {
+            try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires[{d}]: \"id\" must be lowercase letters, digits, - _ . + (got \"{s}\")", .{ i, id }));
+            continue;
+        }
+        if (item.object.get("check") == null) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: no \"check\", so its status can't be shown.", .{id}));
+        const install = json_util.getObjArray(item, "install") orelse &.{};
+        if (install.len == 0) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: no \"install\" recipes; add at least a \"manual\" link.", .{id}));
+        for (install) |rec| {
+            const kind = json_util.getObjString(rec, "type") orelse "";
+            if (std.mem.eql(u8, kind, "archive")) {
+                const version = json_util.getObjString(rec, "version") orelse "";
+                if (!deps_spec.isSafeDepId(version)) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: archive needs a \"version\" like \"1.27.4\".", .{id}));
+                const platforms = if (rec.object.get("platforms")) |pv| (if (pv == .object) pv.object else null) else null;
+                const plats = platforms orelse {
+                    try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: archive needs \"platforms\".", .{id}));
+                    continue;
+                };
+                var it = plats.iterator();
+                while (it.next()) |kv| {
+                    var known = false;
+                    for (known_platforms) |kp| if (std.mem.eql(u8, kp, kv.key_ptr.*)) {
+                        known = true;
+                    };
+                    if (!known) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: unknown platform \"{s}\".", .{ id, kv.key_ptr.* }));
+                    const t = kv.value_ptr.*;
+                    const url = json_util.getObjString(t, "url") orelse "";
+                    const sha = json_util.getObjString(t, "sha256") orelse "";
+                    if (!std.mem.startsWith(u8, url, "https://")) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s} ({s}): archive url must be https.", .{ id, kv.key_ptr.* }));
+                    var hex_ok = sha.len == 64;
+                    for (sha) |c| if (!std.ascii.isHex(c)) {
+                        hex_ok = false;
+                    };
+                    if (!hex_ok) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s} ({s}): \"sha256\" must be the publisher's 64-hex checksum.", .{ id, kv.key_ptr.* }));
+                }
+            } else if (!(std.mem.eql(u8, kind, "package") or std.mem.eql(u8, kind, "plugin") or std.mem.eql(u8, kind, "manual"))) {
+                try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: unknown install type \"{s}\" is ignored.", .{ id, kind }));
+            }
+        }
+        try checks.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: declared", .{id}));
+    }
 }

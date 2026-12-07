@@ -733,3 +733,65 @@ export interface ImportCourseResponse extends CourseSummary {
   /** Plugins the course needs that are neither installed nor carried. */
   missing_plugins: string[];
 }
+
+/** One way to install a dependency on this platform. */
+export type DependencyOption =
+  | { type: "archive"; version: string; host: string; url: string; source: string; size: number }
+  | { type: "package"; manager: string; command: string; available: boolean }
+  | { type: "plugin"; plugin: string; label: string }
+  | { type: "manual"; url: string; label: string };
+
+/** A dependency a course needs (declared by the course or one of its plugins). */
+export interface DependencyItem {
+  id: string;
+  label: string;
+  description: string;
+  min_version: string;
+  optional: boolean;
+  /** "course" and/or plugin ids. */
+  needed_by: string[];
+  status: "ready" | "missing" | "too_old" | "unknown";
+  version: string;
+  /** "managed" (installed by B2Course), "system", or "". */
+  where: string;
+  detail: string;
+  installed: { version: string } | null;
+  options: DependencyOption[];
+}
+
+export interface CourseDependenciesResponse {
+  course_id: string;
+  platform: string;
+  ready: boolean;
+  items: DependencyItem[];
+}
+
+export interface DependencyInstallRequest {
+  course_id: string;
+  id: string;
+  type?: "archive" | "plugin";
+}
+
+export interface DependencyInstallResponse {
+  /** Set for downloads; poll getDependencyJob. */
+  job_id?: number;
+  /** Set for plugin installers, which finish in the request. */
+  ok?: boolean;
+  message?: string;
+}
+
+export interface DependencyJob {
+  job_id: number;
+  id: string;
+  state: "running" | "done" | "failed";
+  phase: "starting" | "download" | "verify" | "extract" | "finish";
+  received: number;
+  total: number;
+  message: string;
+}
+
+export interface InstalledDependenciesResponse {
+  platform: string;
+  installed: { id: string; version: string; size: number }[];
+  python: { version: string; managed: boolean; command: string[] } | null;
+}
