@@ -6,6 +6,7 @@ import { createApiClient } from "@/shared/api";
 import { useAgentStore } from "@/features/agents/store";
 import { useSettingsStore } from "@/features/settings/store";
 import { useToastStore } from "@/shared/toast";
+import { openLimitations } from "./limitationsCount";
 
 const settings = useSettingsStore();
 const toast = useToastStore();
@@ -50,6 +51,7 @@ async function load() {
   try {
     const res = await client().listLimitations(showDismissed.value);
     items.value = res.items;
+    openLimitations.value = res.open;
   } catch {
     items.value = [];
   } finally {

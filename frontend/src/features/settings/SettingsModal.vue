@@ -343,6 +343,23 @@ async function copyJson() {
 
               <div class="set-row">
                 <div class="set-text">
+                  <div class="set-label">Sidebar</div>
+                  <div class="set-desc">Navigation rail on the left (Ctrl+\)</div>
+                </div>
+                <div class="set-ctl">
+                  <button
+                    type="button"
+                    class="sw"
+                    role="switch"
+                    aria-label="Show sidebar"
+                    :aria-checked="settings.state.sidebar ? 'true' : 'false'"
+                    @click="settings.state.sidebar = !settings.state.sidebar"
+                  />
+                </div>
+              </div>
+
+              <div class="set-row">
+                <div class="set-text">
                   <div class="set-label">Hide page headers</div>
                   <div class="set-desc">Focus mode (Ctrl+Shift+H)</div>
                 </div>

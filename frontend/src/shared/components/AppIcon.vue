@@ -36,7 +36,13 @@ export type IconName =
   | "alert"
   | "eyeOff"
   | "send"
-  | "spark";
+  | "spark"
+  | "library"
+  | "layers"
+  | "plug"
+  | "quill"
+  | "panelClose"
+  | "panelOpen";
 
 withDefaults(
   defineProps<{
@@ -122,6 +128,12 @@ const uid = `b2c-${Math.random().toString(36).slice(2, 9)}`;
     <template v-else-if="name === 'upload'"><path d="M12 20V9M7 14l5-5 5 5M5 4h14" /></template>
     <template v-else-if="name === 'check'"><path d="M5 12.5l4.5 4.5L19 7.5" /></template>
     <template v-else-if="name === 'cross' || name === 'close'"><path d="M6 6l12 12M18 6L6 18" /></template>
+    <template v-else-if="name === 'library'"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="3.25" /></template>
+    <template v-else-if="name === 'layers'"><path d="M12 3.5l8.5 4.5-8.5 4.5L3.5 8 12 3.5z" /><path d="M3.5 12.2l8.5 4.5 8.5-4.5M3.5 16.2l8.5 4.5 8.5-4.5" /></template>
+    <template v-else-if="name === 'plug'"><path d="M9 3v4.5M15 3v4.5M6.5 7.5h11V11a5.5 5.5 0 0 1-11 0V7.5zM12 16.5V21" /></template>
+    <template v-else-if="name === 'quill'"><path d="M20 4C13 4 7.5 8.5 6 15.5L4.5 20" /><path d="M6.6 13.5H12c4.2-1.6 6.8-5 8-9.5" /><path d="M8.5 10h6" /></template>
+    <template v-else-if="name === 'panelClose'"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M16 9.5 13.5 12l2.5 2.5" /></template>
+    <template v-else-if="name === 'panelOpen'"><rect x="3" y="4" width="18" height="16" rx="2.5" /><path d="M9 4v16M13.5 9.5 16 12l-2.5 2.5" /></template>
     <template v-else-if="name === 'sidebar'"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M9 4v16" /></template>
     <template v-else-if="name === 'notes'"><path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" /></template>
     <template v-else-if="name === 'code'"><path d="M8 8l-4 4 4 4M16 8l4 4-4 4M14 5l-4 14" /></template>

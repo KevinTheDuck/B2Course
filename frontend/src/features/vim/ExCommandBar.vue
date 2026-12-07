@@ -27,6 +27,7 @@ const ALL_COMMANDS: ExSuggestion[] = [
   { cmd: "theme system", desc: "System theme" },
   { cmd: "zen", desc: "Hide page headers" },
   { cmd: "header", desc: "Show page headers" },
+  { cmd: "sidebar", desc: "Show or hide the sidebar (Ctrl+\\)" },
   ...THEME_PACKS.map((p) => ({
     cmd: `theme ${p.id}`,
     desc: `${p.name} theme pack (${p.effect})`,
@@ -154,6 +155,10 @@ function execute(raw: string) {
   if (head === "header" || head === "headers") {
     settings.state.hideHeaders = false;
     toast.show("Page headers shown", "info");
+    return;
+  }
+  if (head === "sidebar") {
+    settings.state.sidebar = !settings.state.sidebar;
     return;
   }
   if (head === "theme") {

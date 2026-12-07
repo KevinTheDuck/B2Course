@@ -17,6 +17,8 @@ import { useWorkspaceStore } from "@/features/workspace/store";
 import AgentPanel from "@/features/agents/AgentPanel.vue";
 import { useAgentStore } from "@/features/agents/store";
 import { useStudyClock } from "@/features/courses/studyClock";
+import SideRail, { type RailItem } from "@/features/shell/SideRail.vue";
+import { openLimitations, refreshOpenLimitations } from "@/features/plugins/limitationsCount";
 
 const route = useRoute();
 const router = useRouter();
@@ -94,16 +96,18 @@ onUnmounted(() => {
 const activeCourseId = computed(() => courses.currentCourseId || courses.courses[0]?.id || "");
 const activeChapterId = computed(() => courses.currentChapterId);
 
-const navItems = computed(() => [
-  { id: "library" as const, label: "Library", to: "/" },
+const navItems = computed<(RailItem & { id: AppPageId })[]>(() => [
+  { id: "library", label: "Library", icon: "library", to: "/" },
   {
-    id: "course" as const,
+    id: "course",
     label: "Course",
+    icon: "layers",
     to: activeCourseId.value ? `/courses/${encodeURIComponent(activeCourseId.value)}` : "/",
   },
   {
-    id: "studio" as const,
+    id: "studio",
     label: "Studio",
+    icon: "code",
     to:
       activeCourseId.value && activeChapterId.value
         ? `/courses/${encodeURIComponent(activeCourseId.value)}/chapters/${encodeURIComponent(activeChapterId.value)}`
@@ -111,9 +115,54 @@ const navItems = computed(() => [
           ? `/courses/${encodeURIComponent(activeCourseId.value)}`
           : "/",
   },
-  { id: "plugins" as const, label: "Plugins", to: "/plugins" },
-  { id: "pipeline" as const, label: "Author", to: "/pipeline" },
+  { id: "plugins", label: "Plugins", icon: "plug", to: "/plugins", badge: openLimitations.value },
+  { id: "pipeline", label: "Author", icon: "quill", to: "/pipeline" },
 ]);
+
+// Sidebar: a persisted preference on wide screens; on narrow ones a drawer that starts closed.
+const narrowQuery = window.matchMedia("(max-width: 900px)");
+const isNarrow = ref(narrowQuery.matches);
+const drawerOpen = ref(false);
+function onNarrowChange(e: MediaQueryListEvent) {
+  isNarrow.value = e.matches;
+  drawerOpen.value = false;
+}
+const railOpen = computed(() =>
+  isNarrow.value ? drawerOpen.value : settings.state.sidebar && !settings.state.hideHeaders
+);
+function toggleRail() {
+  if (isNarrow.value) drawerOpen.value = !drawerOpen.value;
+  else {
+    if (settings.state.hideHeaders) {
+      settings.state.hideHeaders = false;
+      settings.state.sidebar = true;
+      return;
+    }
+    settings.state.sidebar = !settings.state.sidebar;
+  }
+}
+function railNavigate(to: string) {
+  drawerOpen.value = false;
+  void router.push(to);
+}
+
+/** Where you are, shown at the left of the top bar. */
+const crumbs = computed<{ label: string; to?: string }[]>(() => {
+  const course = courses.currentCourse;
+  const courseTo = course ? `/courses/${encodeURIComponent(course.id)}` : undefined;
+  switch (currentPage.value) {
+    case "course":
+      return [{ label: "Library", to: "/" }, { label: course?.title || "Course" }];
+    case "studio":
+      return [{ label: "Library", to: "/" }, { label: course?.title || "Course", to: courseTo }];
+    case "plugins":
+      return [{ label: "B2Course" }, { label: "Plugins" }];
+    case "pipeline":
+      return [{ label: "B2Course" }, { label: "Author" }];
+    default:
+      return [{ label: "B2Course" }, { label: "Library" }];
+  }
+});
 
 function navigateToPage(page: AppPageId) {
   const item = navItems.value.find((n) => n.id === page);
@@ -144,6 +193,12 @@ const modeBadge = computed(() => {
 });
 
 function onGlobalKeyDown(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key === "\\") {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleRail();
+    return;
+  }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && e.key.toLowerCase() === "h") {
     e.preventDefault();
     e.stopPropagation();
@@ -214,6 +269,7 @@ watch(
   () => route.name,
   () => {
     vim.setPending(null);
+    void refreshOpenLimitations(settings.state.apiBase);
     if (route.name === "studio") {
       vim.focusPane = "reader";
     }
@@ -234,7 +290,9 @@ async function checkHealth() {
 
 onMounted(() => {
   window.addEventListener("keydown", onGlobalKeyDown, true);
+  narrowQuery.addEventListener("change", onNarrowChange);
   void checkHealth();
+  void refreshOpenLimitations(settings.state.apiBase);
   if (courses.courses.length === 0) {
     void courses.fetchCourses();
   }
@@ -242,7 +300,9 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener("keydown", onGlobalKeyDown, true);
+  narrowQuery.removeEventListener("change", onNarrowChange);
 });
+watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.state.apiBase));
 </script>
 
 <template>
@@ -266,137 +326,125 @@ onUnmounted(() => {
   >
     <div class="bg-grid" aria-hidden="true" />
 
-    <!-- TOP BAR -->
-    <div class="topbar-shell">
-      <div class="topbar-inner">
-        <header class="topbar">
-      <div class="tb-left">
-        <button type="button" class="logo" aria-label="Library" @click="router.push('/')">
-          <AppIcon name="logo" :size="28" />
-        </button>
-        <nav class="nav" aria-label="Primary">
-          <button
-            v-for="item in navItems"
-            :key="item.id"
-            type="button"
-            class="nav-pill"
-            :class="{ on: currentPage === item.id }"
-            :aria-current="currentPage === item.id ? 'page' : 'false'"
-            @click="router.push(item.to)"
-          >
-            {{ item.label }}
-          </button>
-        </nav>
-      </div>
+    <div class="shell" :data-rail="railOpen ? 'open' : 'closed'">
+      <SideRail :items="navItems" :current="currentPage" :open="railOpen" @navigate="railNavigate" @toggle="toggleRail" />
+      <Transition name="fade">
+        <div v-if="isNarrow && drawerOpen" class="rail-scrim" aria-hidden="true" @click="drawerOpen = false" />
+      </Transition>
 
-      <div class="tb-center">
-        <template v-if="currentPage === 'studio'">
-          <button
-            type="button"
-            class="btn icon-btn"
-            :disabled="courses.currentStepIdx <= 0"
-            aria-label="Previous step"
-            @click="courses.selectStep(courses.currentStepIdx - 1)"
-          >
-            <AppIcon name="prev" :size="16" />
-          </button>
-          <div class="tab-pill">
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 14 14"
-              role="img"
-              :aria-label="`${courses.chapterCompletionPct}% complete`"
-            >
-              <circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--line-2)" stroke-width="2" />
-              <circle
-                cx="7"
-                cy="7"
-                r="5.5"
-                fill="none"
-                stroke="var(--fg-2)"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-dasharray="34.56"
-                :stroke-dashoffset="tabRingDash"
-                transform="rotate(-90 7 7)"
-              />
-            </svg>
-            <span class="tab-title" style="max-width: 240px; overflow: hidden; text-overflow: ellipsis">
-              {{ chapterTitleShort }}
-            </span>
-            <span class="tab-sub mono">
-              {{ courses.steps.length ? courses.currentStepIdx + 1 : 0 }}/{{ courses.steps.length }}
-            </span>
+      <div class="main">
+        <!-- TOP BAR -->
+        <div class="topbar-shell">
+          <div class="topbar-inner">
+            <header class="topbar">
+              <div class="tb-left">
+                <button
+                  type="button"
+                  class="tb-rail-btn"
+                  :class="{ show: !railOpen }"
+                  :tabindex="railOpen ? -1 : 0"
+                  :aria-hidden="railOpen"
+                  aria-label="Show sidebar"
+                  title="Show sidebar (Ctrl+\\)"
+                  @click="toggleRail"
+                >
+                  <AppIcon name="panelOpen" :size="17" />
+                </button>
+                <Transition name="crumb" mode="out-in">
+                  <nav :key="crumbs.map((c) => c.label).join('/')" class="crumbs" aria-label="Breadcrumb">
+                    <template v-for="(c, i) in crumbs" :key="i">
+                      <span v-if="i > 0" class="crumb-sep" aria-hidden="true">/</span>
+                      <button v-if="c.to" type="button" class="crumb link" @click="router.push(c.to)">{{ c.label }}</button>
+                      <span v-else class="crumb" :class="{ cur: i === crumbs.length - 1 }">{{ c.label }}</span>
+                    </template>
+                  </nav>
+                </Transition>
+              </div>
+
+              <div class="tb-center">
+                <template v-if="currentPage === 'studio'">
+                  <button
+                    type="button"
+                    class="btn icon-btn"
+                    :disabled="courses.currentStepIdx <= 0"
+                    aria-label="Previous step"
+                    @click="courses.selectStep(courses.currentStepIdx - 1)"
+                  >
+                    <AppIcon name="prev" :size="16" />
+                  </button>
+                  <div class="tab-pill">
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 14 14"
+                      role="img"
+                      :aria-label="`${courses.chapterCompletionPct}% complete`"
+                    >
+                      <circle cx="7" cy="7" r="5.5" fill="none" stroke="var(--line-2)" stroke-width="2" />
+                      <circle
+                        cx="7"
+                        cy="7"
+                        r="5.5"
+                        fill="none"
+                        stroke="var(--fg-2)"
+                        stroke-width="2"
+                        stroke-linecap="round"
+                        stroke-dasharray="34.56"
+                        :stroke-dashoffset="tabRingDash"
+                        transform="rotate(-90 7 7)"
+                      />
+                    </svg>
+                    <span class="tab-title" style="max-width: 240px; overflow: hidden; text-overflow: ellipsis">
+                      {{ chapterTitleShort }}
+                    </span>
+                    <span class="tab-sub mono">
+                      {{ courses.steps.length ? courses.currentStepIdx + 1 : 0 }}/{{ courses.steps.length }}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    class="btn icon-btn"
+                    :disabled="courses.currentStepIdx >= courses.steps.length - 1"
+                    aria-label="Next step"
+                    @click="courses.selectStep(courses.currentStepIdx + 1)"
+                  >
+                    <AppIcon name="next" :size="16" />
+                  </button>
+                </template>
+              </div>
+
+              <div class="tb-right">
+                <button
+                  type="button"
+                  class="btn ag-trigger"
+                  :class="{ 'btn-primary': agent.open }"
+                  aria-label="Assistant"
+                  title="Ask the assistant (Ctrl+J)"
+                  @click="agent.open ? (agent.open = false) : agent.openPanel()"
+                >
+                  <AppIcon name="spark" :size="15" />
+                  <span class="tb-label">Ask</span>
+                  <span v-if="agent.running" class="spinner" />
+                </button>
+                <button type="button" class="tb-search" aria-label="Jump to" @click="vim.paletteOpen = true">
+                  <AppIcon name="search" :size="15" />
+                  <span class="tb-label">Jump to…</span>
+                  <span v-if="settings.state.vim" class="keys">
+                    <span class="kbd">{{ settings.leaderLabel }}</span>
+                    <span class="kbd">F</span>
+                  </span>
+                  <span v-else class="keys"><span class="kbd">Ctrl+K</span></span>
+                </button>
+                <ThemePackMenu />
+              </div>
+            </header>
           </div>
-          <button
-            type="button"
-            class="btn icon-btn"
-            :disabled="courses.currentStepIdx >= courses.steps.length - 1"
-            aria-label="Next step"
-            @click="courses.selectStep(courses.currentStepIdx + 1)"
-          >
-            <AppIcon name="next" :size="16" />
-          </button>
-        </template>
-        <span v-else class="tb-title">{{ courses.currentCourse?.title || "B2Course" }}</span>
-      </div>
+        </div>
 
-      <div class="tb-right">
-        <button
-          type="button"
-          class="btn ag-trigger"
-          :class="{ 'btn-primary': agent.open }"
-          aria-label="Assistant"
-          title="Ask the assistant (Ctrl+J)"
-          @click="agent.open ? (agent.open = false) : agent.openPanel()"
-        >
-          <AppIcon name="spark" :size="15" />
-          <span class="tb-label">Ask</span>
-          <span v-if="agent.running" class="spinner" />
-        </button>
-        <button type="button" class="btn" aria-label="Jump to" @click="vim.paletteOpen = true">
-          <AppIcon name="search" :size="15" />
-          <span class="tb-label muted">Jump to</span>
-          <span v-if="settings.state.vim" class="keys">
-            <span class="kbd">{{ settings.leaderLabel }}</span>
-            <span class="kbd">F</span>
-          </span>
-          <span v-else class="keys"><span class="kbd">Ctrl+K</span></span>
-        </button>
-
-        <button
-          type="button"
-          class="btn icon-btn tb-zen"
-          :aria-label="settings.state.hideHeaders ? 'Show headers' : 'Hide headers'"
-          title="Hide headers (Ctrl+Shift+H)"
-          @click="settings.state.hideHeaders = !settings.state.hideHeaders"
-        >
-          <AppIcon name="eyeOff" :size="15" />
-        </button>
-
-        <ThemePackMenu />
-
-        <button
-          type="button"
-          class="btn icon-btn theme-btn"
-          aria-label="Toggle theme"
-          @click="(e) => settings.toggleThemeWithTransition(e)"
-        >
-          <span class="ti ti-sun"><AppIcon name="sun" :size="16" /></span>
-          <span class="ti ti-moon"><AppIcon name="moon" :size="16" /></span>
-        </button>
-
-        <button
-          type="button"
-          class="btn icon-btn gear"
-          aria-label="Settings"
-          @click="vim.settingsOpen = true"
-        >
-          <AppIcon name="gear" :size="16" />
-        </button>
-      </div>
-    </header>
+        <!-- CONTENT -->
+        <div class="content">
+          <RouterView />
+        </div>
       </div>
     </div>
 
@@ -412,11 +460,6 @@ onUnmounted(() => {
       <span class="zen-label">Show header</span>
       <span class="kbd zen-kbd">Ctrl+Shift+H</span>
     </button>
-
-    <!-- CONTENT -->
-    <div class="content">
-      <RouterView />
-    </div>
 
     <!-- STATUS BAR -->
     <footer class="statusbar">

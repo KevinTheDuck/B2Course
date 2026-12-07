@@ -106,7 +106,10 @@
 .btn.xs { height: 24px; min-height: 24px; padding: 0 8px; font-size: 0.8em; gap: 4px; }
 
 .btn:focus-visible,
-.nav-pill:focus-visible,
+.rail-btn:focus-visible,
+.tb-search:focus-visible,
+.tb-rail-btn:focus-visible,
+.crumb.link:focus-visible,
 .seg button:focus-visible,
 .sw:focus-visible,
 .icon-sm:focus-visible {

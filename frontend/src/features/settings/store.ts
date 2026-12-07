@@ -20,6 +20,8 @@ export interface B2CourseSettings {
   themePack: ThemePackId;
   accent: AccentName;
   hideHeaders: boolean;
+  /** The navigation rail on the left. */
+  sidebar: boolean;
   uiFont: UiFont;
   uiSize: number;
   density: DensityMode;
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: B2CourseSettings = {
   themePack: "default",
   accent: "mono",
   hideHeaders: false,
+  sidebar: true,
   uiFont: "outfit",
   uiSize: 14,
   density: "comfortable",
@@ -252,6 +255,7 @@ export const useSettingsStore = defineStore("settings", () => {
       theme_pack: state.themePack,
       accent: state.accent,
       hide_headers: state.hideHeaders,
+      sidebar: state.sidebar,
       ui_font_family: uiFontNames[state.uiFont],
       ui_font_size: state.uiSize,
       buffer_font_family: codeFontNames[state.codeFont],
