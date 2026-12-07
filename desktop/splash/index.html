@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>B2Course</title>
+  <style>
+    :root {
+      --bg: #f6f6f4;
+      --fg: #161616;
+      --muted: #6b6b6b;
+      --line: #dedede;
+      --err: #b42318;
+      color-scheme: light dark;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #121212; --fg: #f2f2f2; --muted: #9a9a9a; --line: #2c2c2c; --err: #ff8a80; }
+    }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+      display: grid;
+      place-items: center;
+      user-select: none;
+    }
+    main { width: min(460px, calc(100% - 32px)); text-align: center; }
+    svg { width: 56px; height: 56px; color: var(--fg); }
+    h1 { font-size: 17px; font-weight: 600; margin: 14px 0 4px; }
+    #status { color: var(--muted); margin: 0; }
+    .bar { height: 2px; margin: 18px auto 0; width: 120px; background: var(--line); overflow: hidden; border-radius: 2px; }
+    .bar::after { content: ""; display: block; height: 100%; width: 40%; background: var(--fg); animation: slide 1.1s ease-in-out infinite; }
+    @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+    @media (prefers-reduced-motion: reduce) { .bar::after { animation: none; width: 100%; opacity: .4; } }
+    #error { display: none; margin-top: 18px; text-align: left; user-select: text; }
+    #error p { color: var(--err); margin: 0 0 8px; }
+    #error pre {
+      margin: 0; padding: 10px 12px; max-height: 220px; overflow: auto;
+      border: 1px solid var(--line); border-radius: 8px;
+      font: 12px/1.45 ui-monospace, "SF Mono", Consolas, monospace; white-space: pre-wrap; word-break: break-word;
+    }
+    body.failed .bar { display: none; }
+    body.failed #error { display: block; }
+  </style>
+</head>
+<body>
+  <main>
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <defs>
+        <mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="32" height="32">
+          <rect width="32" height="32" fill="#fff"/>
+          <g stroke="#000" stroke-width="1.6" stroke-linecap="round" fill="none">
+            <path d="M8 13.1c1.5-.2 3 .1 4.4.8M8 17.1c1.5-.2 3 .1 4.4.8"/>
+          </g>
+        </mask>
+      </defs>
+      <g fill="currentColor" stroke="currentColor" stroke-linejoin="round" mask="url(#m)">
+        <path stroke-width="1.6" d="M15 9.6C11.6 7.6 8 7.1 4.6 7.7v16.8c3.4-.6 7 0 10.4 2z"/>
+        <path stroke-width="2.6" d="M18.6 9.4 27.6 16.9 18.6 24.4z"/>
+      </g>
+    </svg>
+    <h1>B2Course</h1>
+    <p id="status">Starting the local server</p>
+    <div class="bar" aria-hidden="true"></div>
+    <div id="error" role="alert">
+      <p id="error-title">The local server could not start.</p>
+      <pre id="error-detail"></pre>
+    </div>
+  </main>
+  <script>
+    // Called by the desktop shell (src/main.rs) through Webview::eval.
+    window.b2Status = function (text) {
+      document.getElementById("status").textContent = text;
+    };
+    window.b2Fail = function (title, detail) {
+      document.getElementById("error-title").textContent = title;
+      document.getElementById("error-detail").textContent = detail;
+      document.getElementById("status").textContent = "";
+      document.body.classList.add("failed");
+    };
+  </script>
+</body>
+</html>

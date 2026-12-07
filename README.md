@@ -77,6 +77,21 @@ Download the archive for your system from the [Releases page](https://github.com
 
 The app starts a local server on `127.0.0.1:7420` and opens it in your browser. To add a menu entry or desktop shortcut, run `install-linux.sh` on Linux or `install-windows.ps1` (right-click, **Run with PowerShell**) on Windows.
 
+### Desktop app
+
+The same app also comes as a desktop installer that opens in its own window instead of a browser tab.
+
+| System | Installer |
+| --- | --- |
+| Linux x86_64 | `.AppImage`, `.deb` or `.rpm` |
+| Linux ARM64 | `.deb` or `.rpm` |
+| Windows x86_64 | `-setup.exe` or `.msi` |
+| macOS Apple Silicon | `.dmg` |
+
+The installers are not signed yet. On Windows, SmartScreen asks for confirmation (**More info**, then **Run anyway**). On macOS, right-click the app and choose **Open** on first launch, or run `xattr -dr com.apple.quarantine /Applications/B2Course.app`.
+
+The desktop app keeps its courses, plugins and progress in its own folder, separate from the archive version: `~/.local/share/com.b2course.desktop` on Linux, `~/Library/Application Support/com.b2course.desktop` on macOS and `%APPDATA%\com.b2course.desktop` on Windows. Links to other sites open in your browser, and exported courses are saved to your Downloads folder.
+
 ### Add a course
 
 Open the **Library** and choose **Import .b2c** for a course file or **Clone Git** for a course repository. Plugins bundled with the course are installed with it.
@@ -156,6 +171,18 @@ cd frontend && bun install && bun run dev
 
 Then open `http://localhost:5173`.
 
+### Desktop shell
+
+`desktop/` is a thin [Tauri 2](https://v2.tauri.app) shell. It does not replace the frontend or the backend: on launch it starts the bundled `b2course` binary on a free localhost port (47420 when available), waits for it to answer, then shows it in a native window. Closing the app stops the backend and the processes it started.
+
+Extra requirements: Rust (stable) and, on Linux, the WebKitGTK 4.1 development packages (`libwebkit2gtk-4.1-dev` on Debian and Ubuntu, `webkit2gtk-4.1` on Arch).
+
+```bash
+cd desktop && bun install && bun run dev
+```
+
+`bun run dev` runs `tauri dev`. With the Rust CLI installed (`cargo install tauri-cli --version "^2"`), `cargo tauri dev` from `desktop/` does the same. Either one first runs `desktop/scripts/prepare.sh`, which builds the frontend and the backend sidecar and stages the built-in plugins. Set `ZIG=/path/to/zig` if the `zig` on your `PATH` is older than 0.17.1. To build installers for your system, run `bun run build`; they are written to `desktop/target/release/bundle/`.
+
 ### Checks
 
 ```bash
@@ -218,6 +245,7 @@ When an assistant meets something B2Course does not support yet, it records it w
 | --- | --- |
 | `backend/` | Zig server: HTTP API, SQLite storage, course parser, workspaces, plugin host, dependency installer, MCP server |
 | `frontend/` | Vue 3 and TypeScript app |
+| `desktop/` | Tauri desktop shell that runs the backend as a sidecar |
 | `packages/api-client/` | Typed REST and SSE client |
 | `packages/plugin-sdk/` | Plugin SDK for frontend and backend plugins |
 | `plugins/` | Bundled plugins: `cpp-runner`, `go-runner`, `interview-drill`, `condensed-style` |
@@ -227,7 +255,7 @@ When an assistant meets something B2Course does not support yet, it records it w
 
 ## Releases and CI
 
-Every push and pull request runs the backend tests, the frontend typecheck, builds for all five targets and a smoke test on Linux, Windows and macOS. Pushing a version tag such as `v0.2.0` publishes the archives and `SHA256SUMS` as a GitHub Release.
+Every push and pull request runs the backend tests, the frontend typecheck, builds for all five targets and a smoke test on Linux, Windows and macOS. It also builds the desktop installers for Linux (x86_64, ARM64), Windows (x86_64) and macOS (Apple Silicon). Pushing a version tag such as `v0.2.0` publishes the archives, the installers and `SHA256SUMS` as a GitHub Release.
 
 To build the release archives locally:
 

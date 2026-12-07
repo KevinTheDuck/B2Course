@@ -1,0 +1,7 @@
+# Build output
+/target/
+/gen/schemas/
+# Staged by scripts/prepare.sh: the b2course sidecar, the built frontend and the bundled plugins
+/binaries/
+/resources/
+node_modules/

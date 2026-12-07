@@ -1,0 +1,59 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "B2Course",
+  "mainBinaryName": "b2course-desktop",
+  "version": "0.1.0",
+  "identifier": "com.b2course.desktop",
+  "build": {
+    "frontendDist": "splash",
+    "beforeDevCommand": {
+      "script": "bash scripts/prepare.sh",
+      "wait": true
+    },
+    "beforeBuildCommand": "bash scripts/prepare.sh"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "category": "Education",
+    "shortDescription": "Turn technical books into interactive courses and learn them locally.",
+    "longDescription": "B2Course turns technical books into interactive courses with lessons, quick checks and coding labs that compile and test against your installed toolchains. Everything runs on your machine.",
+    "externalBin": [
+      "binaries/b2course"
+    ],
+    "resources": {
+      "resources/frontend/": "frontend/",
+      "resources/plugins/": "plugins/"
+    },
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "linux": {
+      "deb": {
+        "depends": []
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

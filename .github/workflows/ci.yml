@@ -135,10 +135,111 @@ jobs:
       - name: Smoke test
         run: scripts/smoke-test.sh "$APP_DIR" dist/smoke-course.b2c
 
+  # Desktop installers: the Tauri shell in desktop/ with the backend as a sidecar.
+  # Signing is not set up yet, so the installers are unsigned:
+  #   TODO(signing, macOS): import a Developer ID certificate and set APPLE_CERTIFICATE,
+  #     APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, then notarize with APPLE_ID,
+  #     APPLE_PASSWORD and APPLE_TEAM_ID (Tauri reads these from the environment). Until then
+  #     the app is ad-hoc signed (bundle.macOS.signingIdentity "-").
+  #   TODO(signing, Windows): set bundle.windows.signCommand (e.g. Azure Trusted Signing) or a
+  #     certificateThumbprint, so SmartScreen stops warning about an unknown publisher.
+  desktop:
+    name: Desktop installer (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, target: linux-x86_64, triple: x86_64-unknown-linux-gnu, bundles: "deb,rpm,appimage" }
+          - { os: ubuntu-24.04-arm, target: linux-arm64, triple: aarch64-unknown-linux-gnu, bundles: "deb,rpm" }
+          - { os: windows-latest, target: windows-x86_64, triple: x86_64-pc-windows-msvc, bundles: "nsis,msi" }
+          - { os: macos-latest, target: macos-arm64, triple: aarch64-apple-darwin, bundles: "app,dmg" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The repository uses SHA-256 object IDs. actions/checkout always creates a SHA-1 repository
+      # on the runner, so it cannot fetch our commits; check out with plain git instead.
+      - name: Check out
+        shell: bash
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git config --local --unset-all http.https://github.com/.extraheader
+          git checkout -q --detach "${GITHUB_SHA}"
+          git log --oneline -1
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - uses: oven-sh/setup-bun@v2
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.triple }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop
+          key: ${{ matrix.triple }}
+
+      - name: Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
+            libxdo-dev libssl-dev patchelf file
+
+      # Run by hand instead of as Tauri's beforeBuildCommand: on Windows that goes through
+      # cmd.exe, where `bash` may not be Git Bash.
+      - name: Stage backend sidecar, frontend and plugins
+        env:
+          TAURI_ENV_TARGET_TRIPLE: ${{ matrix.triple }}
+        run: bash desktop/scripts/prepare.sh
+
+      - name: Version
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+          else
+            echo "value=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' desktop/tauri.conf.json)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build installers
+        working-directory: desktop
+        run: |
+          bun install --frozen-lockfile
+          bunx tauri build --ci --target "${{ matrix.triple }}" --bundles "${{ matrix.bundles }}" \
+            --config '{"version":"${{ steps.version.outputs.value }}","build":{"beforeBuildCommand":null}}'
+
+      - name: Collect installers
+        run: |
+          bundle="desktop/target/${{ matrix.triple }}/release/bundle"
+          mkdir -p out
+          find "$bundle" -maxdepth 2 -type f \
+            \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.msi' -o -name '*-setup.exe' -o -name '*.dmg' \) \
+            -exec cp {} out/ \;
+          ls -l out
+          test -n "$(ls out)"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-${{ matrix.target }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Publish release
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, smoke]
+    needs: [build, smoke, desktop]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -148,11 +249,18 @@ jobs:
           name: downloads
           path: dist
 
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          rm -f dist/smoke-course.b2c
+          rm -f dist/smoke-course.b2c dist/SHA256SUMS
+          (cd dist && sha256sum * > SHA256SUMS)
           gh release create "${GITHUB_REF_NAME}" dist/* \
             --repo "${GITHUB_REPOSITORY}" \
             --title "B2Course ${GITHUB_REF_NAME}" \
