@@ -197,10 +197,23 @@ pub fn findExecutable(a: Allocator, io: std.Io, dirs: []const []const u8, name: 
     for (dirs) |dir| for (exe_suffixes) |suffix| {
         const file = try std.mem.concat(a, u8, &.{ name, suffix });
         const full = try std.fs.path.join(a, &.{ dir, file });
-        const st = std.Io.Dir.cwd().statFile(io, full, .{}) catch continue;
-        if (st.kind == .file) return full;
+        if (isExecutableFile(io, full)) return full;
     };
     return null;
+}
+
+fn isExecutableFile(io: std.Io, path: []const u8) bool {
+    const cwd = std.Io.Dir.cwd();
+    const st = cwd.statFile(io, path, .{ .follow_symlinks = false }) catch return false;
+    return switch (st.kind) {
+        .file => true,
+        .sym_link => if (cwd.statFile(io, path, .{})) |target| target.kind == .file else |_| false,
+        // Windows App Execution Aliases (winget, python, ... in %LOCALAPPDATA%\Microsoft\WindowsApps)
+        // are reparse points only CreateProcess can follow: a followed stat fails, an unfollowed
+        // one shows an entry of unknown kind. They still run.
+        .unknown => builtin.os.tag == .windows,
+        else => false,
+    };
 }
 
 // ---- child processes ----
@@ -363,6 +376,32 @@ pub fn resolvePython(a: Allocator, io: std.Io) !?PythonInfo {
         return .{ .argv = argv, .version = version, .managed = is_managed };
     }
     return null;
+}
+
+test "findExecutable finds files and Windows app aliases, not folders" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const a = arena.allocator();
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const root = try tmp.dir.realPathFileAlloc(io, ".", a);
+
+    const ext = if (builtin.os.tag == .windows) ".exe" else "";
+    try tmp.dir.writeFile(io, .{ .sub_path = "tool" ++ ext, .data = "x" });
+    try tmp.dir.createDirPath(io, "folder" ++ ext);
+    const found = (try findExecutable(a, io, &.{root}, "tool")).?;
+    try std.testing.expect(std.mem.endsWith(u8, found, "tool" ++ ext));
+    try std.testing.expect(try findExecutable(a, io, &.{root}, "folder") == null);
+
+    // winget is an App Execution Alias on Windows: a reparse point that only CreateProcess follows.
+    if (builtin.os.tag != .windows) return;
+    const local = std.testing.environ.getAlloc(a, "LOCALAPPDATA") catch return;
+    const aliases = try std.fs.path.join(a, &.{ local, "Microsoft", "WindowsApps" });
+    const alias = try std.fs.path.join(a, &.{ aliases, "winget.exe" });
+    _ = std.Io.Dir.cwd().statFile(io, alias, .{ .follow_symlinks = false }) catch return error.SkipZigTest;
+    try std.testing.expectEqualStrings(alias, (try findExecutable(a, io, &.{aliases}, "winget")).?);
 }
 
 test "prepare puts managed bin folders on PATH and resolves tools there" {
