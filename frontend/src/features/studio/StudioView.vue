@@ -562,7 +562,7 @@ onUnmounted(() => {
         </div>
 
         <div class="ws-body">
-          <SlidePanel side="left" :open="treeOpen" :size="215">
+          <SlidePanel side="left" :open="treeOpen" :size="215" contained>
           <FileTree
             ref="treeRef"
             :focused="vim.focusPane === 'tree'"
@@ -577,7 +577,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <SlidePanel side="bottom" :open="outOpen" :size="outHeightPx + 12" :instant="dragging === 'h'">
+      <SlidePanel side="bottom" :open="outOpen" :size="outHeightPx + 12" :instant="dragging === 'h'" contained>
       <div class="out-slot">
         <div
           class="hdiv"

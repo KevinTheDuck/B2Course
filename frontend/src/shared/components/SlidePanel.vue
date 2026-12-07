@@ -20,8 +20,10 @@ const props = withDefaults(
     fill?: boolean;
     /** Skip the size animation, e.g. while the user drags a divider. */
     instant?: boolean;
+    /** A panel inside another panel: it slides within its own space and never past it. */
+    contained?: boolean;
   }>(),
-  { gap: 0, fill: false, instant: false }
+  { gap: 0, fill: false, instant: false, contained: false }
 );
 
 const vertical = computed(() => props.side === "bottom");
@@ -42,7 +44,7 @@ const innerStyle = computed(() => {
 <template>
   <div
     class="slide-shell"
-    :class="{ fill, instant }"
+    :class="{ fill, instant, contained }"
     :data-side="side"
     :data-open="open ? 'true' : 'false'"
     :style="shellStyle"
@@ -82,18 +84,26 @@ const innerStyle = computed(() => {
 [data-side='bottom'] > .slide-inner { left: 0; right: 0; bottom: 0; }
 .fill > .slide-inner { inset: 0; }
 
-/* The same curves as the sidebar: a spring in, a quicker ease out. */
+/* A spring in, with a light overshoot that stays a few px whatever the panel's size; a quicker
+   ease out. */
 .slide-left-enter-active,
 .slide-right-enter-active,
-.slide-bottom-enter-active { transition: transform 0.56s var(--spring), opacity 0.26s var(--ease); }
+.slide-bottom-enter-active { transition: transform 0.5s cubic-bezier(0.3, 1.25, 0.5, 1), opacity 0.24s var(--ease); }
 .slide-left-leave-active,
 .slide-right-leave-active,
-.slide-bottom-leave-active { transition: transform 0.38s var(--ease), opacity 0.24s var(--ease) 0.06s; }
+.slide-bottom-leave-active { transition: transform 0.36s var(--ease), opacity 0.22s var(--ease) 0.06s; }
 .slide-left-enter-from,
-.slide-left-leave-to { transform: translateX(calc(-100% - 14px)) scale(0.97); opacity: 0; }
+.slide-left-leave-to { transform: translateX(calc(-100% - 14px)) scale(0.98); opacity: 0; }
 .slide-right-enter-from,
-.slide-right-leave-to { transform: translateX(calc(100% + 14px)) scale(0.97); opacity: 0; }
+.slide-right-leave-to { transform: translateX(calc(100% + 14px)) scale(0.98); opacity: 0; }
 .slide-bottom-enter-from,
-.slide-bottom-leave-to { transform: translateY(calc(100% + 14px)) scale(0.97); opacity: 0; }
+.slide-bottom-leave-to { transform: translateY(calc(100% + 14px)) scale(0.98); opacity: 0; }
 
+/* Contained: clipped to its own space, which grows as it slides, with no overshoot. */
+.contained { overflow: hidden; }
+.contained > .slide-inner { transition-timing-function: var(--ease) !important; }
+.contained > .slide-left-enter-from,
+.contained > .slide-left-leave-to { transform: translateX(-100%); }
+.contained > .slide-bottom-enter-from,
+.contained > .slide-bottom-leave-to { transform: translateY(100%); }
 </style>
