@@ -8,6 +8,14 @@ pub const CorsHeaders = [_]std.http.Header{
     .{ .name = "access-control-allow-headers", .value = "Content-Type, Authorization" },
 };
 
+/// Sends everything written to a streaming response so far. `BodyWriter.flush` alone only
+/// flushes the connection, leaving whatever sits in the body writer's own buffer (such as the
+/// server-sent event just written) behind until that buffer fills or the response ends.
+pub fn flushStream(bw: *std.http.BodyWriter) std.http.BodyWriter.Error!void {
+    try bw.writer.flush();
+    try bw.flush();
+}
+
 pub fn sendJson(
     req: *std.http.Server.Request,
     status: std.http.Status,

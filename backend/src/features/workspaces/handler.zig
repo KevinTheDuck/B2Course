@@ -348,7 +348,7 @@ pub fn handleEvents(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id
         .respond_options = .{ .status = .ok, .extra_headers = &headers },
     });
     try bw.writer.print("event: snapshot\ndata: {{\"workspace_id\":\"{s}\",\"disk_path\":\"{s}\"}}\n\n", .{ ws_id, ws_dir });
-    try bw.flush();
+    try http_server.flushStream(&bw);
 
     var prev_sig: u64 = computeWorkspaceSig(gpa, io, ws_dir) catch 0;
     var ticks: usize = 0;
@@ -358,10 +358,10 @@ pub fn handleEvents(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id
         if (cur_sig != prev_sig) {
             prev_sig = cur_sig;
             bw.writer.print("event: changed\ndata: {{\"workspace_id\":\"{s}\"}}\n\n", .{ws_id}) catch break;
-            bw.flush() catch break;
+            http_server.flushStream(&bw) catch break;
         } else {
             bw.writer.writeAll(": keepalive\n\n") catch break;
-            bw.flush() catch break;
+            http_server.flushStream(&bw) catch break;
         }
     }
     bw.end() catch {};

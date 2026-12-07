@@ -172,13 +172,13 @@ pub fn handleStreamJobEvents(gpa: Allocator, io: std.Io, mgr: *agent_runner.JobM
     while (ticks < 120) : (ticks += 1) {
         const json = (try mgr.getJobJsonAlloc(gpa, job_id)) orelse {
             bw.writer.writeAll("event: error\ndata: {\"message\":\"Job not found\"}\n\n") catch {};
-            bw.flush() catch {};
+            http_server.flushStream(&bw) catch {};
             break;
         };
         defer gpa.free(json);
 
         bw.writer.print("event: update\ndata: {s}\n\n", .{json}) catch break;
-        bw.flush() catch break;
+        http_server.flushStream(&bw) catch break;
 
         if (std.mem.indexOf(u8, json, "\"status\":\"completed\"") != null or
             std.mem.indexOf(u8, json, "\"status\":\"failed\"") != null or

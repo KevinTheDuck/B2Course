@@ -376,25 +376,25 @@ fn streamSession(gpa: Allocator, io: std.Io, mgr: *Manager, id: []const u8, sinc
         }
         if (!found) {
             bw.writer.writeAll("event: end\ndata: {}\n\n") catch {};
-            bw.flush() catch {};
+            http_server.flushStream(&bw) catch {};
             break;
         }
         if (running) saw_running = true;
         if (batch.writer.buffered().len > 0) {
             bw.writer.writeAll(batch.writer.buffered()) catch break;
-            bw.flush() catch break;
+            http_server.flushStream(&bw) catch break;
             idle_ticks = 0;
         } else {
             idle_ticks += 1;
             if (idle_ticks % 60 == 0) {
                 bw.writer.writeAll(": keep-alive\n\n") catch break;
-                bw.flush() catch break;
+                http_server.flushStream(&bw) catch break;
             }
         }
         // End once the turn is over (or nothing was running to begin with, after a short grace).
         if (!running and (saw_running or idle_ticks > 8)) {
             bw.writer.writeAll("event: end\ndata: {}\n\n") catch {};
-            bw.flush() catch {};
+            http_server.flushStream(&bw) catch {};
             break;
         }
         try io.sleep(std.Io.Duration.fromMilliseconds(250), .awake);
