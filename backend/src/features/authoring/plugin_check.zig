@@ -41,9 +41,13 @@ pub const GUIDE =
     \\  "install":[
     \\    {"type":"archive","version":"1.27.4","source":"go.dev","platforms":{"linux-x86_64":{"url":"https://…tar.gz","sha256":"<64 hex>","size":70680823,"bin":["go/bin"]}}},
     \\    {"type":"package","winget":"GoLang.Go","brew":"go","apt":"golang-go","dnf":"golang","pacman":"go"},   // shown as a command for the learner to run
-    \\    {"type":"plugin","label":"Install add-on"},                          // your backend's deps/install {"id","platform","min_version"} -> {"ok","message"}
+    \\    {"type":"plugin","label":"Install with rustup"},                     // your backend's deps/install (below)
     \\    {"type":"manual","url":"https://go.dev/dl/"}]}]
-    \\Platforms: linux-x86_64, linux-arm64, windows-x86_64, windows-arm64, macos-x86_64, macos-arm64. Archives must be https with the publisher's real sha256 (never invent one); .tar.gz/.tgz/.tar.xz/.zip. Installed tools are put on PATH for every plugin process, so call them by name. A course can add its own "requires" in course.json with the same schema.
+    \\Platforms: linux-x86_64, linux-arm64, windows-x86_64, windows-arm64, macos-x86_64, macos-arm64. Archives must be https with the publisher's real sha256 copied from the publisher's checksum list (never invent or guess one; if you can't get it, offer only package + manual); .tar.gz/.tgz/.tar.xz/.zip; "bin" = folders inside the archive that hold the programs.
+    \\Choosing recipes: a self-contained archive when the publisher ships one that works by putting its bin folder on PATH (Go, Node, Zig, CMake); a "plugin" recipe when the tool needs its own installer or extra setup (rustup, a Blender add-on, a pip package); always add "package" ids for the managers you know and a "manual" link.
+    \\deps/install params {"id","platform","min_version","install_dir"} -> {"ok":bool,"message":str,"version":str,"bin":["rel/path"],"env":{"NAME":"${dir}/rel"}}. Install ONLY inside install_dir, without admin rights; "bin" and "env" are relative to it (${dir} = install_dir) and are applied to every plugin process afterwards. Example: rustup-init -y --no-modify-path --profile minimal with CARGO_HOME=install_dir/cargo and RUSTUP_HOME=install_dir/rustup, then return "bin":["cargo/bin"],"env":{"CARGO_HOME":"${dir}/cargo","RUSTUP_HOME":"${dir}/rustup"}. deps/install may download (it runs only when the learner clicks Install); runner/* methods never may.
+    \\deps/check params {"id","platform"} -> {"found":bool,"version":str,"detail":str} when "check" is {"plugin":"self"}.
+    \\Installed tools are on PATH for every plugin process, so call them by name. A course can add its own "requires" in course.json with the same schema (for tools a particular course needs beyond its plugins).
     \\
     \\## Runner backend protocol (newline-delimited JSON-RPC 2.0 on stdin/stdout, one request per process)
     \\Request params for runner/run and runner/test:

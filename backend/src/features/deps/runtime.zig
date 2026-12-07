@@ -64,7 +64,32 @@ pub const Installed = struct {
     /// Folder name inside the deps folder.
     dir: []const u8,
     bin: []const []const u8,
+    /// Extra environment variables for plugin processes; `${dir}` in a value is replaced with the
+    /// install's absolute folder (so the data folder can move).
+    env: []const EnvVar = &.{},
 };
+
+pub const EnvVar = struct { name: []const u8, value: []const u8 };
+
+/// Names a dependency may set: letters, digits, underscore; never PATH (the host manages it).
+pub fn isAllowedEnvName(name: []const u8) bool {
+    if (name.len == 0 or name.len > 64 or std.ascii.eqlIgnoreCase(name, "PATH")) return false;
+    for (name) |c| if (!(std.ascii.isAlphanumeric(c) or c == '_')) return false;
+    return !std.ascii.isDigit(name[0]);
+}
+
+/// Parses an `{"NAME":"value"}` object, keeping only allowed names and string values.
+pub fn parseEnvObject(a: Allocator, v: ?std.json.Value) ![]const EnvVar {
+    const obj = v orelse return &.{};
+    if (obj != .object) return &.{};
+    var out: std.ArrayList(EnvVar) = .empty;
+    var it = obj.object.iterator();
+    while (it.next()) |kv| {
+        if (kv.value_ptr.* != .string or !isAllowedEnvName(kv.key_ptr.*)) continue;
+        try out.append(a, .{ .name = try a.dupe(u8, kv.key_ptr.*), .value = try a.dupe(u8, kv.value_ptr.string) });
+    }
+    return out.toOwnedSlice(a);
+}
 
 pub fn loadInstalled(a: Allocator, io: std.Io) ![]Installed {
     if (data_dir_len == 0) return &.{};
@@ -84,6 +109,7 @@ pub fn loadInstalled(a: Allocator, io: std.Io) ![]Installed {
             .version = version,
             .dir = dir,
             .bin = try json_util.cloneStringArray(a, item, "bin"),
+            .env = try parseEnvObject(a, item.object.get("env")),
         });
     }
     return out.toOwnedSlice(a);
@@ -109,7 +135,18 @@ pub fn saveInstalled(a: Allocator, io: std.Io, list: []const Installed) !void {
             if (j > 0) try w.writeByte(',');
             try json_util.writeJsonString(w, b);
         }
-        try w.writeAll("]}");
+        try w.writeAll("]");
+        if (d.env.len > 0) {
+            try w.writeAll(",\"env\":{");
+            for (d.env, 0..) |e, j| {
+                if (j > 0) try w.writeByte(',');
+                try json_util.writeJsonString(w, e.name);
+                try w.writeByte(':');
+                try json_util.writeJsonString(w, e.value);
+            }
+            try w.writeByte('}');
+        }
+        try w.writeByte('}');
     }
     try w.writeAll("\n  ]\n}\n");
     const path = try std.fs.path.join(a, &.{ deps_dir, "installed.json" });
@@ -129,6 +166,18 @@ pub fn binDirsOf(a: Allocator, d: Installed) ![]const []const u8 {
     var out: std.ArrayList([]const u8) = .empty;
     for (d.bin) |b| try out.append(a, try std.fs.path.join(a, &.{ deps_dir, d.dir, b }));
     if (d.bin.len == 0) try out.append(a, try std.fs.path.join(a, &.{ deps_dir, d.dir }));
+    return out.toOwnedSlice(a);
+}
+
+/// Environment variables of every managed install, `${dir}` expanded.
+pub fn managedEnvVars(a: Allocator, list: []const Installed) ![]const EnvVar {
+    const deps_dir = try depsDirAlloc(a);
+    var out: std.ArrayList(EnvVar) = .empty;
+    for (list) |d| for (d.env) |e| {
+        const dir = try std.fs.path.join(a, &.{ deps_dir, d.dir });
+        const value = try std.mem.replaceOwned(u8, a, e.value, "${dir}", dir);
+        try out.append(a, .{ .name = e.name, .value = value });
+    };
     return out.toOwnedSlice(a);
 }
 
@@ -178,7 +227,11 @@ pub fn prepare(gpa: Allocator, io: std.Io, argv: []const []const u8) !Prepared {
     }
     const a = arena.allocator();
 
-    const bins = try managedBinDirs(a, io);
+    const installed = try loadInstalled(a, io);
+    var bins_list: std.ArrayList([]const u8) = .empty;
+    for (installed) |d| try bins_list.appendSlice(a, try binDirsOf(a, d));
+    const bins = bins_list.items;
+    const vars = try managedEnvVars(a, installed);
     var out: std.ArrayList([]const u8) = .empty;
     if (argv.len > 0 and (std.mem.eql(u8, argv[0], "python3") or std.mem.eql(u8, argv[0], "python"))) {
         if (try resolvePython(a, io)) |py| {
@@ -192,15 +245,21 @@ pub fn prepare(gpa: Allocator, io: std.Io, argv: []const []const u8) !Prepared {
     }
 
     var env: ?*const std.process.Environ.Map = null;
-    if (bins.len > 0) env = try envWithBins(a, bins);
+    if (bins.len > 0 or vars.len > 0) env = try envFor(a, bins, vars);
     return .{ .arena = arena, .argv = out.items, .env = env };
 }
 
 /// Parent environment with `bins` in front of PATH.
 pub fn envWithBins(a: Allocator, bins: []const []const u8) !*const std.process.Environ.Map {
+    return envFor(a, bins, &.{});
+}
+
+/// Parent environment plus `vars`, with `bins` in front of PATH.
+pub fn envFor(a: Allocator, bins: []const []const u8, vars: []const EnvVar) !*const std.process.Environ.Map {
     const m = try a.create(std.process.Environ.Map);
     m.* = std.process.Environ.Map.init(a);
     if (core_environ.get()) |p| for (p.keys(), p.values()) |k, v| try m.put(k, v);
+    for (vars) |v| try m.put(v.name, v.value);
     var aw: std.Io.Writer.Allocating = .init(a);
     for (bins, 0..) |b, i| {
         if (i > 0) try aw.writer.writeByte(std.fs.path.delimiter);
@@ -333,7 +392,7 @@ test "prepare puts managed bin folders on PATH and resolves tools there" {
         defer arena.deinit();
         lock(io);
         defer unlock(io);
-        try saveInstalled(arena.allocator(), io, &.{.{ .id = "fake", .version = "1.0", .dir = "fake-1.0", .bin = &.{"bin"} }});
+        try saveInstalled(arena.allocator(), io, &.{.{ .id = "fake", .version = "1.0", .dir = "fake-1.0", .bin = &.{"bin"}, .env = &.{.{ .name = "FAKE_HOME", .value = "${dir}/home" }} }});
     }
 
     var p = try prepare(gpa, io, &.{ "faketool", "--version" });
@@ -342,6 +401,11 @@ test "prepare puts managed bin folders on PATH and resolves tools there" {
     try std.testing.expectEqualStrings("--version", p.argv[1]);
     const path = p.env.?.get("PATH").?;
     try std.testing.expect(std.mem.startsWith(u8, path, tool_dir));
+    const fake_home = try std.fs.path.join(gpa, &.{ root, "deps", "fake-1.0" });
+    defer gpa.free(fake_home);
+    const home_val = p.env.?.get("FAKE_HOME").?;
+    try std.testing.expect(std.mem.startsWith(u8, home_val, fake_home));
+    try std.testing.expect(std.mem.endsWith(u8, home_val, "/home"));
 
     var q = try prepare(gpa, io, &.{ "not-managed", "x" });
     defer q.deinit(gpa);

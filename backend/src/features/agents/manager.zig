@@ -707,6 +707,7 @@ pub const Manager = struct {
                         \\- Read only what you need (usually just the current step in that chapter's lesson.md). Never read whole folders.
                         \\- Stay within what the course has taught so far unless the learner asks to go further.
                         \\- Don't reveal an exercise's solution/ unless the learner explicitly asks for it; give hints first.
+                        \\- If code won't run or a tool is missing, point the learner to the Environment dialog (the Environment button on the course page, or Env on its Library card): it lists what the course needs and installs it with one click or shows the command to run.
                         \\- You are read-only: you cannot change files.
                         \\- Keep answers under ~250 words unless asked for more. Use Markdown.
                         \\
@@ -719,9 +720,10 @@ pub const Manager = struct {
                         \\At the start of this conversation call the b2course MCP tool get_plugin_guide() ONCE: it explains what plugins can do (runners, course kinds, lesson blocks, writing styles, authoring hooks), the plugin.json format, the runner JSON-RPC protocol, and lists the installed plugins you can copy from.
                         \\Rules:
                         \\- Build the smallest plugin that does the job, in a new folder <plugin-id>/. Prefer adapting an existing plugin (e.g. go-runner for a new language). Don't change other plugins unless asked.
-                        \\- Runner code may only use tools already installed on the user's computer; never download anything at run time. Say clearly which tools the user must install.
+                        \\- Declare every tool the plugin needs (compiler, interpreter, app) in plugin.json "requires", following the guide's Dependencies section: a "check" command with "version_after", a realistic "min_version", and install recipes — an "archive" only with the publisher's real sha256 (never invent one), "package" ids for winget/brew/apt/dnf/pacman, a "plugin" installer for tools that need their own installer (e.g. rustup), and a "manual" link. Learners then see the status and an Install button in the course's Environment dialog. Python for "python3" backends is provided by the app; don't declare it.
+                        \\- Runner methods (runner/*) must never download anything; only deps/install may, and only into the install_dir it is given.
                         \\- After writing files, call validate_plugin(plugin_id) and fix every problem it reports until it passes.
-                        \\- End with a short plain-language summary: what the plugin does, what must be installed, and how to use it (for a course kind: choose it under Author → New → Kind).
+                        \\- End with a short plain-language summary: what the plugin does, what it needs and how learners get it (Environment dialog → Install, or the command shown there), and how to use it (for a course kind: choose it under Author → New → Kind).
                         \\
                         \\
                     );
@@ -732,6 +734,7 @@ pub const Manager = struct {
                         \\At the start of this conversation call the b2course MCP tool get_authoring_brief(course_id="{s}") ONCE: it gives the writing style (verbatim by default — the book's words 1:1, never compressed or summarized, unless a style plugin says otherwise), the format rules, plugin blocks, runner, ledger and open review comments. Follow it exactly.
                         \\If the brief reports no course_kind, decide it yourself before writing lessons: reuse a fitting kind with set_course_kind, or — only when none fits — build a plugin in the plugins folder the brief names (get_plugin_guide, then validate_plugin until it passes), then set_course_kind with it. The owner reviews plugin files with your other changes.
                         \\To convert a book chapter, use get_source_chapter. For exercises, use scaffold_exercise, then fill in starter/, tests/ and solution/.
+                        \\If lessons need a tool that the course's plugins don't already declare (e.g. a specific library, a newer version, a sample-data pack), add it to course.json "requires" (same schema as plugins; see get_plugin_guide) instead of only mentioning it in the text.
                         \\Rules:
                         \\- Only edit files inside this folder. Make focused edits for exactly what was asked; don't rewrite unrelated content.
                         \\- After editing a chapter, call validate_and_test_unit and fix every issue it reports. When converting a chapter, finish with commit_unit.

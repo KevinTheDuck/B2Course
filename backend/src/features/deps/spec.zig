@@ -116,7 +116,7 @@ fn isSafePackageId(s: []const u8) bool {
     return true;
 }
 
-fn isSafeRelPath(p: []const u8) bool {
+pub fn isSafeRelPath(p: []const u8) bool {
     if (p.len == 0 or p.len > 256) return false;
     if (p[0] == '/' or p[0] == '\\' or std.mem.indexOfScalar(u8, p, ':') != null) return false;
     var it = std.mem.tokenizeAny(u8, p, "/\\");

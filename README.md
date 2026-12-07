@@ -34,7 +34,7 @@ Plugins and courses declare what they need in a `requires` list (`plugin.json`, 
 - **Install recipes:**
   - `archive`: B2Course downloads it over https, checks the pinned `sha256`, unpacks it into `<data>/deps/<id>-<version>/` and puts its `bin` folders on `PATH` for every plugin process.
   - `package`: shows the package-manager command for this OS for you to run.
-  - `plugin`: calls the plugin's own `deps/install`.
+  - `plugin`: calls the plugin's own `deps/install` with a private `install_dir`, for tools that need their own installer (for example `rustup`). The `bin` folders and environment variables the plugin reports are applied to every plugin process afterwards.
   - `manual`: a download link.
   - Unknown types are skipped.
 - **Python:** a plugin command that starts with `python3`/`python` runs on a managed copy (python-build-standalone, if installed), then `B2COURSE_PYTHON`, then the system Python (3.9 or newer; the Windows Store placeholder is skipped).

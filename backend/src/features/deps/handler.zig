@@ -19,6 +19,7 @@ const env_svc = @import("../environments/service.zig");
 const spec = @import("spec.zig");
 const service = @import("service.zig");
 const install = @import("install.zig");
+const runtime = @import("runtime.zig");
 
 /// Handles the deps routes. Returns false when `path` is not one of them.
 pub fn route(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request, path: []const u8) !bool {
@@ -146,11 +147,20 @@ fn handleInstall(gpa: Allocator, a: Allocator, io: std.Io, cfg: config_mod.AppCo
             try http_server.sendError(gpa, req, .not_found, "PLUGIN_NOT_FOUND", "The plugin that installs this is not installed", pid);
             return;
         };
+        // The plugin installs into its own folder under <data>/deps; whatever bin folders and
+        // environment variables it reports are then applied to every plugin process.
+        const deps_dir = try runtime.depsDirAlloc(a);
+        const dir_name = try std.fmt.allocPrint(a, "{s}-plugin", .{dep.id});
+        const install_dir = try std.fs.path.join(a, &.{ deps_dir, dir_name });
+        try std.Io.Dir.cwd().createDirPath(io, install_dir);
+
         var params: std.Io.Writer.Allocating = .init(a);
         try params.writer.writeAll("{\"id\":");
         try json_util.writeJsonString(&params.writer, dep.id);
         try params.writer.print(",\"platform\":\"{s}\",\"min_version\":", .{spec.platform_key});
         try json_util.writeJsonString(&params.writer, dep.min_version);
+        try params.writer.writeAll(",\"install_dir\":");
+        try json_util.writeJsonString(&params.writer, install_dir);
         try params.writer.writeByte('}');
         const raw = plugin_rpc.callRaw(a, io, plug, "deps/install", params.writer.buffered()) catch |err| {
             try http_server.sendError(gpa, req, .bad_gateway, "PLUGIN_INSTALL_FAILED", @errorName(err), pid);
@@ -160,11 +170,33 @@ fn handleInstall(gpa: Allocator, a: Allocator, io: std.Io, cfg: config_mod.AppCo
         const result = if (resp == .object) resp.object.get("result") orelse .null else .null;
         const ok = json_util.getObjBool(result, "ok") orelse false;
         const msg = json_util.getObjString(result, "message") orelse if (ok) "Installed" else "The plugin could not install it";
+
+        var bins: std.ArrayList([]const u8) = .empty;
+        if (result == .object) if (json_util.getObjArray(result, "bin")) |arr| for (arr) |b| {
+            if (b == .string and spec.isSafeRelPath(b.string)) try bins.append(a, b.string);
+        };
+        const env_vars = try runtime.parseEnvObject(a, if (result == .object) result.object.get("env") else null);
+        {
+            runtime.lock(io);
+            defer runtime.unlock(io);
+            const list = try runtime.loadInstalled(a, io);
+            var next: std.ArrayList(runtime.Installed) = .empty;
+            for (list) |d| if (!std.mem.eql(u8, d.id, dep.id)) try next.append(a, d);
+            if (ok and (bins.items.len > 0 or env_vars.len > 0)) {
+                const version = json_util.getObjString(result, "version") orelse "plugin";
+                try next.append(a, .{ .id = dep.id, .version = version, .dir = dir_name, .bin = bins.items, .env = env_vars });
+            } else {
+                // Failed: drop partial files. Succeeded elsewhere: remove the folder if unused.
+                if (!ok) std.Io.Dir.cwd().deleteTree(io, install_dir) catch {} else std.Io.Dir.cwd().deleteDir(io, install_dir) catch {};
+            }
+            try runtime.saveInstalled(a, io, next.items);
+            runtime.invalidate();
+        }
+
         var aw: std.Io.Writer.Allocating = .init(a);
         try aw.writer.print("{{\"ok\":{},\"message\":", .{ok});
         try json_util.writeJsonString(&aw.writer, msg);
         try aw.writer.writeByte('}');
-        @import("runtime.zig").invalidate();
         try http_server.sendJson(req, if (ok) .ok else .bad_gateway, aw.writer.buffered());
         return;
     }
