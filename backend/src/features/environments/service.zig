@@ -191,6 +191,8 @@ fn callRunnerEnvRpc(
 
     var rpc_res_opt: ?std.json.Parsed(std.json.Value) = null;
     defer if (rpc_res_opt) |*p| p.deinit();
+    // Why the runner could not be asked (it runs on private tools that may not be installed yet).
+    var rpc_failure: ?[]const u8 = null;
 
     if (ctx.runner_plugin_id.len > 0) {
         if (reg.findById(ctx.runner_plugin_id)) |plug| {
@@ -216,7 +218,11 @@ fn callRunnerEnvRpc(
                 if (plugin_rpc.callRaw(gpa, io, plug, method, paw.writer.buffered())) |raw_resp| {
                     defer gpa.free(raw_resp);
                     rpc_res_opt = std.json.parseFromSlice(std.json.Value, gpa, raw_resp, .{}) catch null;
-                } else |_| {}
+                    if (rpc_res_opt == null) rpc_failure = "The course runner sent an unreadable answer";
+                } else |err| rpc_failure = switch (err) {
+                    error.PythonNotInstalled, error.ToolNotInstalled => "Set up the course first: the tools its runner needs are not installed yet",
+                    else => "The course runner did not start",
+                };
             }
         }
     }
@@ -231,7 +237,7 @@ fn callRunnerEnvRpc(
     else
         env_bytes;
 
-    const plugin_ready = if (result_val_opt) |rv| (json_util.getObjBool(rv, "ready") orelse true) else (ctx.missing_plugins.len == 0);
+    const plugin_ready = if (rpc_failure != null) false else if (result_val_opt) |rv| (json_util.getObjBool(rv, "ready") orelse true) else (ctx.missing_plugins.len == 0);
     const ready = plugin_ready and (ctx.missing_plugins.len == 0);
     const sb_mode = if (result_val_opt) |rv| (json_util.getObjString(rv, "sandbox_mode") orelse ctx.sandbox_pref) else ctx.sandbox_pref;
 
@@ -270,7 +276,11 @@ fn callRunnerEnvRpc(
     }
 
     try w.writeAll(",\"actions_needed\":");
-    if (result_val_opt) |rv| {
+    if (rpc_failure) |why| {
+        try w.writeByte('[');
+        try json_util.writeJsonString(w, why);
+        try w.writeByte(']');
+    } else if (result_val_opt) |rv| {
         if (rv.object.get("actions_needed")) |act_val| {
             var jw: std.json.Stringify = .{ .writer = w };
             try jw.write(act_val);

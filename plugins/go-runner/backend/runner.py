@@ -2,6 +2,8 @@
 """B2Course Go runner plugin (JSON-RPC over stdio).
 
 Methods: runner/detect, runner/run, runner/test, runner/snippet, env/check, env/setup, env/cleanup.
+Go comes from B2Course's private tools (B2COURSE_TOOL_PATH); env/check and env/setup cover only this
+plugin's own preparation (the course's Go workspace).
 Exercises are Go modules: workspace (starter/solution copy) + tests/*_test.go are combined in a
 temporary folder and run with `go test -json`. Network is off (GOPROXY=off): standard library only.
 """
@@ -23,7 +25,9 @@ SKIP_DIRS = {".git", ".b2c_build"}
 
 
 def go_bin() -> str | None:
-    return shutil.which("go")
+    """Go from B2Course's private tools only (B2COURSE_TOOL_PATH), never the system PATH."""
+    tool_path = os.environ.get("B2COURSE_TOOL_PATH", "")
+    return shutil.which("go", path=tool_path) if tool_path else None
 
 
 def go_version() -> str:
@@ -104,7 +108,7 @@ def run_exercise(params: dict[str, Any], test_mode: bool) -> dict[str, Any]:
     g = go_bin()
     if not g:
         return result("runner_error", False, profile, t0, compile_exit_code=-1, run_exit_code=-1,
-                      stderr="Go is not installed. Install Go 1.22+ from https://go.dev/dl/ and try again.")
+                      stderr="Go is not installed yet. Set up the course to install it.")
     timeout_s = 90
     env = go_env(params.get("cache_dir", ""), params.get("env_dir", ""))
     with tempfile.TemporaryDirectory(prefix="b2c-go-") as tmp:
@@ -212,21 +216,22 @@ def dir_size(path: Path) -> int:
 
 
 def handle_env_check(params: dict[str, Any]) -> dict[str, Any]:
+    """Only this plugin's own preparation. B2Course itself installs and checks Go."""
     env_dir = Path(params.get("env_dir") or tempfile.gettempdir())
-    ver = go_version()
+    ready = (env_dir / "gopath").is_dir()
     items = [{
-        "id": "go-toolchain",
-        "label": "Go toolchain",
-        "status": "ready" if ver else "missing",
-        "detail": ver or "Install Go 1.22+ from https://go.dev/dl/",
+        "id": "go-workspace",
+        "label": "Go workspace for this course",
+        "status": "ready" if ready else "needs_setup",
+        "detail": str(env_dir / "gopath") if ready else "Created in the course environment folder.",
     }]
     return {
-        "ready": bool(ver),
+        "ready": ready,
         "sandbox_mode": "none",
         "env_dir": str(env_dir),
         "disk_bytes": dir_size(env_dir) if env_dir.exists() else 0,
         "items": items,
-        "actions_needed": [] if ver else ["Install Go 1.22 or newer"],
+        "actions_needed": [] if ready else ["Create the Go workspace"],
     }
 
 

@@ -5,7 +5,7 @@
 //!   deps list    [--platform P]                       catalog entries for a platform (JSON)
 //!   deps install (<id[@version]>… | --all) [--markdown]  download, verify, unpack, record
 //!   deps check   (<id[@version]>… | --all) [--markdown]  run each installed tool's check
-//!   deps run     -- <command> [args…]                 run with the private tools on PATH
+//!   deps run     -- <tool> [args…]                    run a private tool, the others on PATH
 //!   deps verify  (<id[@version]>… | --all) [--platform P | --all-platforms] [--markdown]
 //!       Publishing check, nothing is run: download each platform's file, verify its sha256,
 //!       unpack it, confirm the bin folder exists, and read the program's header (PE, Mach-O or
@@ -311,7 +311,13 @@ fn checkTools(a: Allocator, io: std.Io, o: Out, args: Args) !u8 {
 // ---- run ----
 
 fn runCommand(gpa: Allocator, io: std.Io, cmd: []const []const u8) !u8 {
-    var p = try runtime.prepare(gpa, io, cmd);
+    var p = runtime.prepare(gpa, io, cmd) catch |err| switch (err) {
+        error.PythonNotInstalled, error.ToolNotInstalled => {
+            std.debug.print("{s} is not an installed catalog tool (b2course deps install <id>)\n", .{cmd[0]});
+            return 127;
+        },
+        else => return err,
+    };
     defer p.deinit(gpa);
     var child = try std.process.spawn(io, .{ .argv = p.argv, .environ_map = p.env });
     const term = try child.wait(io);

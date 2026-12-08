@@ -2,9 +2,12 @@
 """
 B2Course C++23 Dual-Mode Runner & Isolated Environment Plugin (JSON-RPC 2.0 over stdio).
 Supports:
-  - `modules` profile: C++23 `import std;` + custom `.cppm` modules with per-course `std.o` / `gcm.cache`.
+  - `modules` profile: C++23 `import std;` + custom `.cppm` modules. The `std` module is built once
+    per course environment: from libstdc++'s bits/std.cc with GCC, from libc++'s std.cppm with Clang.
   - `headers` profile: C++23 `#include` headers fallback.
   - Per-course isolated environment check/setup/cleanup (`env/check`, `env/setup`, `env/cleanup`).
+    These cover this plugin's preparation only; B2Course installs the compiler itself.
+  - Compilers come from B2Course's private tools only (B2COURSE_TOOL_PATH), never the system PATH.
   - Cross-platform sandboxed execution (`bwrap` / POSIX `rlimit` on Linux, Job Object / process limits on Windows).
 """
 
@@ -383,47 +386,138 @@ def compiler_version_line(binary: str | None) -> str:
     if not binary:
         return ""
     try:
-        res = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=3)
+        res = subprocess.run([binary, "--version"], capture_output=True, text=True, timeout=10)
         first = (res.stdout or res.stderr or "").splitlines()[0] if (res.stdout or res.stderr) else ""
         return first.strip()
     except Exception:
         return ""
 
 
+def find_tool(name: str) -> str | None:
+    """A program from B2Course's private tools only (B2COURSE_TOOL_PATH), never the system PATH."""
+    tool_path = os.environ.get("B2COURSE_TOOL_PATH", "")
+    return shutil.which(name, path=tool_path) if tool_path else None
+
+
+def gcc_std_cc(gxx: str) -> str | None:
+    # libstdc++ keeps bits/std.cc beside its headers, relative to the compiler
+    # (xPack bin -> include/c++/N, WinLibs mingw64/bin -> mingw64/include/c++/N).
+    prefix = Path(os.path.realpath(gxx)).parent.parent
+    matches = sorted(glob.glob(str(prefix / "include" / "c++" / "*" / "bits" / "std.cc")), reverse=True)
+    return matches[0] if matches else None
+
+
+def clang_std_cppm(clangxx: str) -> str | None:
+    """libc++'s `std` module source, from the compiler's module manifest."""
+    try:
+        res = subprocess.run([clangxx, "-stdlib=libc++", "-print-library-module-manifest-path"],
+                             capture_output=True, text=True, timeout=10)
+        manifest = Path(res.stdout.strip())
+        if res.returncode != 0 or not manifest.is_file():
+            return None
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        for mod in data.get("modules", []):
+            if mod.get("logical-name") == "std":
+                src = (manifest.parent / mod["source-path"]).resolve()
+                return str(src) if src.is_file() else None
+    except Exception:
+        return None
+    return None
+
+
 def detect_toolchain(env_dir: Path | None = None) -> dict[str, Any]:
-    path_override = None
-    if env_dir and (env_dir / "toolchain" / "bin").is_dir():
-        path_override = str(env_dir / "toolchain" / "bin") + os.pathsep + os.environ.get("PATH", "")
-
-    gxx = shutil.which("g++", path=path_override) or shutil.which("g++")
-    clangxx = shutil.which("clang++", path=path_override) or shutil.which("clang++")
-    cl = shutil.which("cl")
-    std_cc = None
-    search_pats: list[str] = []
-    if env_dir and (env_dir / "toolchain").is_dir():
-        search_pats.append(str(env_dir / "toolchain" / "include" / "c++" / "*" / "bits" / "std.cc"))
-    if gxx:
-        # libstdc++ keeps std.cc beside its headers, relative to the compiler: WinLibs
-        # mingw64/bin -> mingw64/include/c++/N, Homebrew's Cellar/gcc/N/bin -> Cellar/gcc/N/include.
-        prefix = Path(os.path.realpath(gxx)).parent.parent
-        search_pats.append(str(prefix / "include" / "c++" / "*" / "bits" / "std.cc"))
-    search_pats.extend(["/usr/include/c++/*/bits/std.cc", "/usr/local/include/c++/*/bits/std.cc"])
-    for pat in search_pats:
-        matches = sorted(glob.glob(pat), reverse=True)
-        if matches:
-            std_cc = matches[0]
-            break
-
+    """The private C++ compiler: g++ when it ships bits/std.cc, else clang++ with libc++'s std.cppm."""
+    gxx = find_tool("g++")
+    clangxx = find_tool("clang++")
+    gxx_std = gcc_std_cc(gxx) if gxx else None
+    clang_std = clang_std_cppm(clangxx) if clangxx and not gxx_std else None
+    if gxx and (gxx_std or not clang_std):
+        kind, compiler, std_source = "gcc", gxx, gxx_std
+    elif clangxx:
+        kind, compiler, std_source = "clang", clangxx, clang_std
+    else:
+        kind, compiler, std_source = None, None, None
     return {
+        "kind": kind,
+        "compiler": compiler,
+        "version": compiler_version_line(compiler),
         "gxx": gxx,
-        "gxx_version": compiler_version_line(gxx),
         "clangxx": clangxx,
-        "clangxx_version": compiler_version_line(clangxx),
-        "cl": cl,
-        "std_cc": std_cc,
-        "supports_modules": bool(gxx and std_cc),
+        "std_source": std_source,
+        "supports_modules": bool(compiler and std_source),
         "sandbox_mode": detect_sandbox_mode(),
     }
+
+
+def macos_sdk_flags() -> list[str]:
+    if sys.platform != "darwin":
+        return []
+    res = subprocess.run(["xcrun", "--show-sdk-path"], capture_output=True, text=True, timeout=30)
+    sdk = res.stdout.strip()
+    return ["-isysroot", sdk] if res.returncode == 0 and sdk else []
+
+
+def base_flags(tc: dict[str, Any]) -> list[str]:
+    if tc["kind"] == "clang":
+        # Module flags also reach the link step, where they are unused.
+        return ["-std=c++23", "-stdlib=libc++", "-Wno-unused-command-line-argument", *macos_sdk_flags()]
+    return ["-std=c++23"]
+
+
+PROBE_SOURCE = "#include <print>\nint main() { std::println(\"ok {}\", 42); }\n"
+
+
+def link_flags_for(tc: dict[str, Any], cache_root: Path) -> list[str]:
+    """How programs link against the compiler's C++ library, so they run without it installed on the
+    computer. GCC: statically. Clang: the system libc++ when it is new enough, else the compiler's
+    own. Found once by building and running a probe; cached in the course environment."""
+    if tc["kind"] == "gcc":
+        return ["-static"] if os.name == "nt" else ["-static-libstdc++", "-static-libgcc"]
+    cache = cache_root / "cpp-clang"
+    info_file = cache / "link.json"
+    sig = f"{tc['compiler']}|{tc['version']}"
+    try:
+        info = json.loads(info_file.read_text(encoding="utf-8"))
+        if info.get("sig") == sig:
+            return info["flags"]
+    except Exception:
+        pass
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "probe.cpp").write_text(PROBE_SOURCE, encoding="utf-8")
+    candidates: list[list[str]] = [[]]
+    lib_root = Path(tc["compiler"]).resolve().parent.parent / "lib"
+    triple = subprocess.run([tc["compiler"], "-print-target-triple"], capture_output=True, text=True, timeout=10).stdout.strip()
+    # The compiler's own target first (lib/x86_64-unknown-linux-gnu, not lib/i386-…).
+    dirs = [lib_root / triple, lib_root] if triple else [lib_root]
+    for d in [*dirs, *sorted(p for p in lib_root.glob("*") if p.is_dir() and p not in dirs)]:
+        if (d / "libc++.a").exists() and (d / "libc++abi.a").exists():
+            candidates.append(["-nostdlib++", str(d / "libc++.a"), str(d / "libc++abi.a")])
+        for dylib in ("libc++.dylib", "libc++.so"):
+            if (d / dylib).exists():
+                candidates.append(["-nostdlib++", f"-L{d}", "-lc++", f"-Wl,-rpath,{d}"])
+    exe = cache / ("probe.exe" if os.name == "nt" else "probe")
+    errors: list[str] = []
+    for flags in candidates:
+        proc = subprocess.run([tc["compiler"], *base_flags(tc), "probe.cpp", *flags, "-o", str(exe)],
+                              cwd=str(cache), capture_output=True, text=True, timeout=120)
+        if proc.returncode == 0:
+            run = subprocess.run([str(exe)], capture_output=True, text=True, timeout=30)
+            if run.returncode == 0 and run.stdout.strip() == "ok 42":
+                info_file.write_text(json.dumps({"sig": sig, "flags": flags}), encoding="utf-8")
+                return flags
+            errors.append(f"{flags}: probe exited {run.returncode} {run.stderr.strip()}")
+        else:
+            errors.append(f"{flags}: {proc.stderr.strip()[-400:]}")
+    raise RuntimeError("No way to link C++ programs with this compiler:\n" + "\n".join(errors))
+
+
+def ensure_std_module(tc: dict[str, Any], cache_root: Path) -> dict[str, Any]:
+    """Builds the `std` module once per course environment. Returns the flags every compile needs,
+    the objects to link, and (GCC) the gcm.cache folder compiles must find in their working folder."""
+    if tc["kind"] == "gcc":
+        std_obj, gcm_dir = ensure_gcc_std_module(tc["compiler"], tc["std_source"], cache_root)
+        return {"compile_flags": ["-fmodules"], "link_objs": [str(std_obj)], "gcm_dir": gcm_dir}
+    return ensure_clang_std_module(tc, cache_root)
 
 
 def ensure_gcc_std_module(gxx: str, std_cc: str, cache_root: Path) -> tuple[Path, Path]:
@@ -449,13 +543,41 @@ def ensure_gcc_std_module(gxx: str, std_cc: str, cache_root: Path) -> tuple[Path
         cwd=str(std_cache),
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=180,
     )
     if proc.returncode != 0:
         raise RuntimeError(f"Failed to compile C++23 std module ({std_cc}):\n{proc.stderr}")
 
     stamp.write_text(expected_sig, encoding="utf-8")
     return std_obj, gcm_dir
+
+
+def ensure_clang_std_module(tc: dict[str, Any], cache_root: Path) -> dict[str, Any]:
+    cache = cache_root / "cpp-std-pcm"
+    pcm, obj, stamp = cache / "std.pcm", cache / "std.o", cache / "std.stamp"
+    flags = base_flags(tc)
+    sig = f"{tc['compiler']}|{tc['std_source']}|{' '.join(flags)}"
+    result = {"compile_flags": [f"-fmodule-file=std={pcm}"], "link_objs": [str(obj)], "gcm_dir": None}
+    if pcm.exists() and obj.exists() and stamp.exists() and stamp.read_text(encoding="utf-8").strip() == sig:
+        return result
+    cache.mkdir(parents=True, exist_ok=True)
+    for cmd in (
+        [tc["compiler"], *flags, "-Wno-reserved-module-identifier", "--precompile", tc["std_source"], "-o", str(pcm)],
+        [tc["compiler"], *flags, "-c", str(pcm), "-o", str(obj)],
+    ):
+        proc = subprocess.run(cmd, cwd=str(cache), capture_output=True, text=True, timeout=300)
+        if proc.returncode != 0:
+            raise RuntimeError(f"Failed to build the C++23 std module ({tc['std_source']}):\n{proc.stderr}")
+    stamp.write_text(sig, encoding="utf-8")
+    return result
+
+
+MODULE_DECL = re.compile(r"^\s*export\s+module\s+([\w.]+(?::[\w.]+)?)\s*;", re.M)
+
+
+def module_name(path: Path) -> str | None:
+    m = MODULE_DECL.search(path.read_text(encoding="utf-8", errors="ignore"))
+    return m.group(1) if m else None
 
 
 def parse_diagnostics(stderr_text: str, workspace_dir: str, tests_dir: str) -> list[dict[str, Any]]:
@@ -538,7 +660,7 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
     timeout_s = max(1.0, float(params.get("timeout_ms", 10000)) / 1000.0)
 
     tc = detect_toolchain(env_dir)
-    compiler = tc["gxx"] or tc["clangxx"]
+    compiler = tc["compiler"]
     if not compiler:
         return {
             "status": "runner_error",
@@ -549,7 +671,7 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
             "run_exit_code": -1,
             "duration_ms": int((time.monotonic() - t0) * 1000),
             "stdout": "",
-            "stderr": "No C++ compiler (g++ or clang++) found on PATH or course toolchain.",
+            "stderr": "The C++ compiler is not installed yet. Set up the course to install it.",
             "compile_diagnostics": [],
             "test_cases": [],
         }
@@ -564,7 +686,7 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
             "run_exit_code": -1,
             "duration_ms": int((time.monotonic() - t0) * 1000),
             "stdout": "",
-            "stderr": "C++23 `modules` profile requires g++ with bits/std.cc.",
+            "stderr": "This compiler has no C++23 `std` module (bits/std.cc or libc++ std.cppm); use the `headers` profile.",
             "compile_diagnostics": [],
             "test_cases": [],
         }
@@ -579,18 +701,21 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
         inc_dir.mkdir(parents=True, exist_ok=True)
         (inc_dir / "b2c_test.hpp").write_text(B2C_TEST_HPP, encoding="utf-8")
 
-        extra_flags: list[str] = ["-std=c++23", "-Wall", "-Wextra"]
-        if profile == "modules":
-            extra_flags.extend(["-fmodules", "-DB2C_USE_MODULES=1"])
-        else:
-            extra_flags.extend(["-DB2C_USE_MODULES=0"])
-
+        extra_flags: list[str] = [*base_flags(tc), "-Wall", "-Wextra"]
         link_objs: list[str] = []
+        # Clang writes each module interface's .pcm here; importers find them by name.
+        mods_dir = tmp_dir / "_b2c_mods"
         if profile == "modules":
-            std_obj, gcm_dir = ensure_gcc_std_module(tc["gxx"], tc["std_cc"], env_cache_root)
-            local_gcm = tmp_dir / "gcm.cache"
-            shutil.copytree(gcm_dir, local_gcm)
-            link_objs.append(str(std_obj))
+            std_mod = ensure_std_module(tc, env_cache_root)
+            extra_flags.extend([*std_mod["compile_flags"], "-DB2C_USE_MODULES=1"])
+            if tc["kind"] == "clang":
+                mods_dir.mkdir()
+                extra_flags.append(f"-fprebuilt-module-path={mods_dir}")
+            if std_mod["gcm_dir"]:
+                shutil.copytree(std_mod["gcm_dir"], tmp_dir / "gcm.cache")
+            link_objs.extend(std_mod["link_objs"])
+        else:
+            extra_flags.append("-DB2C_USE_MODULES=0")
 
         module_ifaces: list[Path] = []
         compile_units: list[Path] = []
@@ -626,7 +751,7 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
         if env_dir and (env_dir / "include").is_dir():
             include_flags.append(f"-I{env_dir / 'include'}")
 
-        link_flags: list[str] = []
+        link_flags: list[str] = list(link_flags_for(tc, env_cache_root))
         if env_dir and (env_dir / "lib").is_dir():
             link_flags.append(f"-L{env_dir / 'lib'}")
 
@@ -636,6 +761,9 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
         for idx, mod_file in enumerate(module_ifaces):
             obj = tmp_dir / f"mod_{idx}_{mod_file.stem}.o"
             cmd = [compiler, *extra_flags, *include_flags, "-c", str(mod_file), "-o", str(obj)]
+            if tc["kind"] == "clang":
+                name = module_name(mod_file) or mod_file.stem
+                cmd[2:2] = ["-x", "c++-module", f"-fmodule-output={mods_dir / (name.replace(':', '-') + '.pcm')}"]
             c_proc = subprocess.run(cmd, cwd=str(tmp_dir), capture_output=True, text=True, timeout=30)
             if c_proc.stderr:
                 all_stderr.append(c_proc.stderr)
@@ -765,7 +893,14 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
             }
 
 
+def std_module_ready(tc: dict[str, Any], env_dir: Path) -> bool:
+    if tc["kind"] == "gcc":
+        return (env_dir / "cpp-std-gcm" / "std.o").exists() and (env_dir / "cpp-std-gcm" / "gcm.cache").exists()
+    return (env_dir / "cpp-std-pcm" / "std.pcm").exists() and (env_dir / "cpp-std-pcm" / "std.o").exists()
+
+
 def handle_env_check(params: dict[str, Any]) -> dict[str, Any]:
+    """Only this plugin's own preparation steps. B2Course itself installs and checks the compiler."""
     env_dir = Path(params["env_dir"])
     course_dir = Path(params.get("course_dir") or "")
     environment = params.get("environment") or {}
@@ -775,50 +910,23 @@ def handle_env_check(params: dict[str, Any]) -> dict[str, Any]:
     items: list[dict[str, Any]] = []
     actions_needed: list[str] = []
 
-    compiler_bin = tc["gxx"] or tc["clangxx"]
-    compiler_ver = tc["gxx_version"] or tc["clangxx_version"]
-    if compiler_bin:
-        items.append({
-            "id": "cpp23-compiler",
-            "label": "C++23 Compiler",
-            "status": "ready",
-            "detail": f"{compiler_bin} ({compiler_ver or 'detected'})",
-        })
-    else:
-        items.append({
-            "id": "cpp23-compiler",
-            "label": "C++23 Compiler",
-            "status": "missing",
-            "detail": "Install GCC 14+ (g++) or Clang 18+ so exercises can compile.",
-        })
-        actions_needed.append("Install a C++23 compiler (g++ >= 14 recommended)")
-
     if "modules" in profiles:
-        std_obj = env_dir / "cpp-std-gcm" / "std.o"
-        gcm_dir = env_dir / "cpp-std-gcm" / "gcm.cache"
-        if not tc["supports_modules"]:
-            items.append({
-                "id": "cpp23-std-module",
-                "label": "C++23 `import std;` Module Cache",
-                "status": "missing",
-                "detail": "Requires g++ with bits/std.cc (you can still switch exercises to `headers` mode).",
-            })
-            actions_needed.append("Enable g++ bits/std.cc or use the `headers` runner profile")
-        elif std_obj.exists() and gcm_dir.exists():
-            items.append({
-                "id": "cpp23-std-module",
-                "label": "C++23 `import std;` Module Cache",
-                "status": "ready",
-                "detail": f"Prebuilt isolated module cache ({dir_size_bytes(std_obj.parent) // 1024} KB)",
-            })
+        label = "C++23 `import std` module"
+        if not tc["compiler"]:
+            items.append({"id": "cpp23-std-module", "label": label, "status": "needs_setup",
+                          "detail": "Built once the C++ compiler is installed."})
+            actions_needed.append("Set up the course to install the C++ compiler")
+        elif not tc["supports_modules"]:
+            items.append({"id": "cpp23-std-module", "label": label, "status": "missing",
+                          "detail": "This compiler has no `std` module; exercises can use the `headers` profile."})
+            actions_needed.append("Use the `headers` runner profile")
+        elif std_module_ready(tc, env_dir):
+            items.append({"id": "cpp23-std-module", "label": label, "status": "ready",
+                          "detail": f"Built from {tc['std_source']}"})
         else:
-            items.append({
-                "id": "cpp23-std-module",
-                "label": "C++23 `import std;` Module Cache",
-                "status": "needs_setup",
-                "detail": f"Ready to prebuild `std` BMI from {tc['std_cc']} into isolated course env.",
-            })
-            actions_needed.append("Prebuild isolated C++23 `std` module cache (`Set Up Environment`)")
+            items.append({"id": "cpp23-std-module", "label": label, "status": "needs_setup",
+                          "detail": f"Builds from {tc['std_source']} into the course environment."})
+            actions_needed.append("Build the C++23 `std` module")
 
     # Check any declarative libraries in environment.libraries
     libs = environment.get("libraries") or []
@@ -852,18 +960,6 @@ def handle_env_check(params: dict[str, Any]) -> dict[str, Any]:
             actions_needed.append(f"Provide header/library `{lib_id}`")
 
     sb_mode = tc["sandbox_mode"]
-    sb_detail = {
-        "bwrap": "OS-level Linux bubblewrap sandbox (read-only system, isolated temp workdir, network disabled).",
-        "rlimit": "POSIX resource-limited sandbox (memory, CPU, file size caps + isolated temp workdir).",
-        "windows-job": "Windows Job Object isolation (512MB RAM cap + automatic process-tree cleanup).",
-    }.get(sb_mode, "Subprocess execution in isolated temp directory.")
-    items.append({
-        "id": "sandbox-runtime",
-        "label": f"Execution Sandbox ({sb_mode})",
-        "status": "ready",
-        "detail": sb_detail,
-    })
-
     ready = all(it["status"] == "ready" for it in items)
     return {
         "ready": ready,
@@ -895,10 +991,13 @@ def handle_env_setup(params: dict[str, Any]) -> dict[str, Any]:
                 logs.append(f"Copied course vendor/{sub} into isolated env/{sub}")
 
     tc = detect_toolchain(env_dir)
-    if "modules" in profiles and tc["supports_modules"] and tc["gxx"] and tc["std_cc"]:
-        logs.append(f"Prebuilding isolated C++23 `std` module BMI from {tc['std_cc']}...")
-        std_obj, gcm_dir = ensure_gcc_std_module(tc["gxx"], tc["std_cc"], env_dir)
-        logs.append(f"Compiled {std_obj.name} + {gcm_dir.name} cleanly.")
+    if tc["compiler"]:
+        flags = link_flags_for(tc, env_dir)
+        logs.append(f"Programs link with: {' '.join(flags) or 'the system C++ library'}")
+    if "modules" in profiles and tc["supports_modules"]:
+        logs.append(f"Building the C++23 `std` module from {tc['std_source']}...")
+        ensure_std_module(tc, env_dir)
+        logs.append("Built the `std` module.")
 
     state_file = env_dir / "env_state.json"
     state_file.write_text(

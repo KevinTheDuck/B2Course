@@ -249,7 +249,6 @@ pub fn installArchive(a: Allocator, io: std.Io, job_id: u32, dep_id: []const u8,
     }
     try next.append(a, .{ .id = dep_id, .version = version, .dir = final_name, .bin = target.bin, .env = env });
     try runtime.saveInstalled(a, io, next.items);
-    runtime.invalidate();
     discardDownload(a, io, target);
 }
 
@@ -369,7 +368,6 @@ pub fn remove(a: Allocator, io: std.Io, dep_id: []const u8) !bool {
         try next.append(a, d);
     }
     if (found) try runtime.saveInstalled(a, io, next.items);
-    runtime.invalidate();
     return found;
 }
 

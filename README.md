@@ -98,7 +98,7 @@ Open the **Library** and choose **Import .b2c** for a course file or **Clone Git
 
 ### Install lab tools
 
-Labs need the toolchain for their language, such as Go, a C++23 compiler or Python. Open a course and choose **Environment** to see what is missing. B2Course downloads and verifies what it can and shows the package manager command for the rest.
+Labs need the toolchain for their language, such as Go, a C++23 compiler or Python. Open a course and choose **Environment** to see what is missing. B2Course downloads its own private copy of each tool, verifies it and keeps it in its data folder; it never uses or changes the tools installed on your computer.
 
 ### Enable the assistants (optional)
 
@@ -212,28 +212,22 @@ Run `b2course --help` for every option.
 
 ## Dependencies
 
-Courses and plugins declare the tools they need in a `requires` list in `course.json` or `plugin.json`. The schema is generic, so any toolchain can be described the same way.
+Courses and plugins list the tools they need in `requires` in `course.json` or `plugin.json`, by id from the built-in catalog (`backend/src/features/deps/tools.json`). A course built on a plugin inherits the plugin's list.
 
 ```json
-"requires": [{
-  "id": "go", "label": "Go toolchain", "min_version": "1.22",
-  "check": { "command": ["go", "version"], "version_after": "go" },
-  "install": [
-    { "type": "archive", "version": "1.27.4", "platforms": { "linux-x86_64": { "url": "https://go.dev/dl/...", "sha256": "...", "size": 70680823, "bin": ["go/bin"] } } },
-    { "type": "package", "winget": "GoLang.Go", "brew": "go", "apt": "golang-go" },
-    { "type": "manual", "url": "https://go.dev/dl/" }
-  ]
-}]
+"requires": ["cxx", "ffmpeg", "blender@4.5"]
 ```
 
-| Install type | Behavior |
-| --- | --- |
-| `archive` | Downloaded over HTTPS, checked against the pinned `sha256` and unpacked into the data folder. Its `bin` folders are added to `PATH` for plugins. |
-| `package` | Shows the package manager command for your system. |
-| `plugin` | The plugin runs its own installer into a private folder and reports the paths and variables to apply. |
-| `manual` | A download link. |
+Every catalog entry is the publisher's own portable build (zip, tar.gz, tar.xz, dmg or AppImage), pinned by version and SHA-256 for each platform. B2Course downloads it over HTTPS (resuming interrupted downloads and falling back to identical mirrors), checks the checksum and unpacks it into its data folder. Plugins and setup commands get these tools only, never ones found on the computer. Available ids: python, uv, node, go, cxx (GCC on Windows and Linux, Clang on macOS), cmake, ninja, ffmpeg, blender, godot, pandoc and tectonic.
 
-A course's effective list combines its own entries with those of its plugins; the highest `min_version` wins. Plugins with a Python backend use a managed Python, then `B2COURSE_PYTHON`, then the system Python (3.9 or newer). Anything a declaration contains that this version cannot handle is shown as a warning instead of being ignored silently.
+| Entry | Behavior |
+| --- | --- |
+| `"id"` or `"id@version"` | A catalog tool; `blender@4.5` picks the newest 4.5.x. |
+| `{"id": …, "optional": true, "min_version": …}` | The same, with options. |
+| An object with `version` and `files` | A tool the catalog lacks, in the catalog's own format. |
+| `install: [{"type": "manual", "url": …}]` | Installer-only software (for example MATLAB): a download page and a `check` command. |
+
+A course can also run setup commands with its tools, for example `"setup": [{"label": "Python packages", "command": ["uv", "sync"]}]`. Setting up a course is one job: Apple's Command Line Tools when a macOS tool needs them, the downloads, the setup commands and the runner plugin's own preparation. Plugins with a Python backend run on the catalog's Python. Anything a declaration contains that this version cannot handle is shown as a warning instead of being ignored silently.
 
 ## Reported limitations
 

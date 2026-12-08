@@ -296,8 +296,8 @@ pub fn installedJson(a: Allocator, io: std.Io) ![]u8 {
     if (try runtime.resolvePython(a, io)) |py| {
         try w.writeAll("{\"version\":");
         try json_util.writeJsonString(w, py.version);
-        try w.print(",\"managed\":{},\"command\":", .{py.managed});
-        try writeStrArray(w, py.argv);
+        try w.writeAll(",\"managed\":true,\"command\":");
+        try writeStrArray(w, &.{py.path});
         try w.writeByte('}');
     } else try w.writeAll("null");
     try w.writeByte('}');
