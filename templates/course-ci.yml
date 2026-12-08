@@ -26,7 +26,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  B2COURSE_VERSION: "0.3.1"
+  B2COURSE_VERSION: "0.3.2"
   B2COURSE_RELEASES: https://github.com/KevinTheDuck/B2Course/releases/download
 
 jobs:
