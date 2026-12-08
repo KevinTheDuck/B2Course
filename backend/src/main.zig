@@ -561,7 +561,7 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
 
     // Health & Config
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/health")) {
-        const body = try std.fmt.allocPrint(gpa, "{{\"status\":\"ok\",\"version\":\"0.3.0\",\"os\":\"{s}\"}}", .{@tagName(builtin.os.tag)});
+        const body = try std.fmt.allocPrint(gpa, "{{\"status\":\"ok\",\"version\":\"0.3.1\",\"os\":\"{s}\"}}", .{@tagName(builtin.os.tag)});
         defer gpa.free(body);
         try http_server.sendJson(req, .ok, body);
         return;
