@@ -4,11 +4,11 @@ import type {
   ChapterDetailResponse,
   ChapterSummary,
   CleanupResultResponse,
-  CourseEnvironmentStatus,
   CourseLedger,
   CourseProgressResponse,
+  CourseSetupJob,
+  CourseSetupPlan,
   CourseSummary,
-  EnvironmentSetupResponse,
   ExerciseManifest,
   LessonStep,
   SubmitCheckResponse,
@@ -249,28 +249,16 @@ export const useCoursesStore = defineStore("courses", () => {
     return client().getCourseExportUrl(courseId);
   }
 
-  function getDependencies(courseId: string) {
-    return client().getCourseDependencies(courseId);
+  function getSetupPlan(courseId: string): Promise<CourseSetupPlan> {
+    return client().getCourseSetup(courseId);
   }
 
-  function installDependency(courseId: string, id: string, type: "archive" | "plugin" = "archive") {
-    return client().installDependency({ course_id: courseId, id, type });
+  function startSetup(courseId: string): Promise<{ job_id: number }> {
+    return client().startCourseSetup(courseId);
   }
 
-  function getDependencyJob(jobId: number) {
-    return client().getDependencyJob(jobId);
-  }
-
-  function removeDependency(id: string) {
-    return client().removeDependency(id);
-  }
-
-  function getEnvironment(courseId: string): Promise<CourseEnvironmentStatus> {
-    return client().getCourseEnvironment(courseId);
-  }
-
-  function setupEnvironment(courseId: string): Promise<EnvironmentSetupResponse> {
-    return client().setupCourseEnvironment(courseId);
+  function getSetupJob(jobId: number): Promise<CourseSetupJob> {
+    return client().getSetupJob(jobId);
   }
 
   function cleanupEnvironment(
@@ -328,12 +316,9 @@ export const useCoursesStore = defineStore("courses", () => {
     importGit,
     importBundleFile,
     exportCourseUrl,
-    getEnvironment,
-    getDependencies,
-    installDependency,
-    getDependencyJob,
-    removeDependency,
-    setupEnvironment,
+    getSetupPlan,
+    startSetup,
+    getSetupJob,
     cleanupEnvironment,
     deleteCourse,
   };

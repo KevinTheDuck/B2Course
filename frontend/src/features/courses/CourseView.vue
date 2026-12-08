@@ -1,13 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
-import type { CourseEnvironmentStatus } from "@b2course/api-client";
 import AppIcon from "@/shared/components/AppIcon.vue";
 import ConfirmModal from "@/shared/components/ConfirmModal.vue";
 import SegmentedControl from "@/shared/components/SegmentedControl.vue";
 import { useToastStore } from "@/shared/toast";
 import { useVimStore } from "@/features/vim/store";
-import CourseEnvModal from "./CourseEnvModal.vue";
+import CourseSetupModal from "./CourseSetupModal.vue";
 import { useCoursesStore } from "./store";
 
 const route = useRoute();
@@ -24,22 +23,17 @@ const conceptQuery = ref(String(route.query.q || ""));
 const cursor = ref(0);
 const listEl = ref<HTMLElement | null>(null);
 const filterInputEl = ref<HTMLInputElement | null>(null);
-const envStatus = ref<CourseEnvironmentStatus | null>(null);
+/** Whether everything the course needs is set up (null while checking). */
+const setupReady = ref<boolean | null>(null);
 const envModalOpen = ref(false);
 const confirmDeleteOpen = ref(false);
 
-function formatBytes(bytes: number): string {
-  if (!bytes || bytes <= 0) return "0 B";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
 async function refreshEnvStatus(id: string) {
+  setupReady.value = null;
   try {
-    envStatus.value = await courses.getEnvironment(id);
+    setupReady.value = (await courses.getSetupPlan(id)).ready;
   } catch {
-    envStatus.value = null;
+    setupReady.value = null;
   }
 }
 
@@ -164,20 +158,14 @@ onUnmounted(() => {
 
     <div class="panel env-bar stagger">
       <div class="env-bar-info">
-        <span class="chip" :class="envStatus?.ready ? 'ok' : 'warn'">
-          {{ envStatus ? (envStatus.ready ? "Env Ready" : "Setup Needed") : "Checking…" }}
-        </span>
-        <span v-if="envStatus?.sandbox_mode" class="chip mono">
-          Sandbox: {{ envStatus.sandbox_mode }}
-        </span>
-        <span v-if="envStatus" class="label mono">
-          Env: {{ formatBytes(envStatus.env_disk_bytes) }} · WS: {{ formatBytes(envStatus.workspace_disk_bytes) }}
+        <span class="chip" :class="setupReady ? 'ok' : 'warn'">
+          {{ setupReady === null ? "Checking…" : setupReady ? "Ready" : "Setup needed" }}
         </span>
       </div>
       <div style="display: flex; gap: 8px; flex-wrap: wrap">
         <button type="button" class="btn sm" @click="envModalOpen = true">
           <AppIcon name="runner" :size="14" />
-          Environment
+          Set up
         </button>
         <button
           type="button"
@@ -333,12 +321,12 @@ onUnmounted(() => {
       </aside>
     </div>
 
-    <CourseEnvModal
+    <CourseSetupModal
       :open="envModalOpen"
       :course-id="courseId"
       :course-title="courses.currentCourse?.title"
       @close="envModalOpen = false"
-      @updated="(st) => { envStatus = st; }"
+      @updated="(ready) => { setupReady = ready; }"
     />
 
     <ConfirmModal

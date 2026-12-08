@@ -809,6 +809,50 @@ export interface InstalledDependenciesResponse {
   python: { version: string; managed: boolean; command: string[] } | null;
 }
 
+/** One row of a course's setup: what happens, or happened, for one thing the course needs. */
+export interface SetupStep {
+  /** os_component: an OS part (Apple's Command Line Tools); tool: a catalog download; manual: software
+   * the learner installs; command: a course setup command; prepare: the runner plugin's preparation. */
+  kind: "os_component" | "tool" | "manual" | "command" | "prepare";
+  id: string;
+  label: string;
+  optional: boolean;
+  state: "pending" | "running" | "done" | "failed" | "skipped" | "waiting";
+  /** Tools while running: "download", "verify", "extract", "finish". */
+  phase: string;
+  received: number;
+  /** Tools: download size in bytes. */
+  total: number;
+  /** Manual software: its download page. */
+  url: string;
+  /** Commands: the command line. */
+  command: string;
+  message: string;
+}
+
+/** What setting up a course would do, without doing it. */
+export interface CourseSetupPlan {
+  course_id: string;
+  /** A setup job already running for this course. */
+  job_id: number | null;
+  ready: boolean;
+  /** Bytes to download. */
+  total: number;
+  steps: SetupStep[];
+  /** Parts of the course's or plugins' declarations that were ignored. */
+  warnings: string[];
+}
+
+export interface CourseSetupJob {
+  job_id: number;
+  course_id: string;
+  state: "running" | "done" | "failed";
+  ready: boolean;
+  received: number;
+  total: number;
+  steps: SetupStep[];
+}
+
 /** Something B2Course met but does not support yet, reported by an agent or the host. */
 export interface Limitation {
   id: string;

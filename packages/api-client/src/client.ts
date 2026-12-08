@@ -23,6 +23,8 @@ import type {
   CleanupResultResponse,
   CourseDetailResponse,
   CourseEnvironmentStatus,
+  CourseSetupJob,
+  CourseSetupPlan,
   CourseDependenciesResponse,
   DependencyInstallRequest,
   DependencyInstallResponse,
@@ -207,6 +209,20 @@ export class B2CourseClient {
       method: "POST",
       body: JSON.stringify(body),
     });
+  }
+
+  /** What setting up the course would do (or is doing: see job_id). */
+  getCourseSetup(courseId: string): Promise<CourseSetupPlan> {
+    return this.request(`/api/v1/courses/${encodeURIComponent(courseId)}/setup`);
+  }
+
+  /** Sets up everything the course needs in one background job. */
+  startCourseSetup(courseId: string): Promise<{ job_id: number }> {
+    return this.request(`/api/v1/courses/${encodeURIComponent(courseId)}/setup`, { method: "POST" });
+  }
+
+  getSetupJob(jobId: number): Promise<CourseSetupJob> {
+    return this.request(`/api/v1/setup/jobs/${jobId}`);
   }
 
   getCourseDependencies(courseId: string): Promise<CourseDependenciesResponse> {

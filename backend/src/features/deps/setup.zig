@@ -52,6 +52,8 @@ pub const Step = struct {
     // Plan data, not shown.
     tool: ?spec.Tool = null,
     argv: []const []const u8 = &.{},
+    /// Commands: what makes a finished run still valid (the command and the tool versions).
+    key: []const u8 = "",
 
     pub fn message(self: *const Step) []const u8 {
         return self.message_buf[0..self.message_len];
@@ -102,6 +104,35 @@ fn componentLabel(name: []const u8) []const u8 {
     return name;
 }
 
+/// Where finished setup commands are remembered, so they run again only when they or the
+/// course's tools change (or after Free space, which empties the folder).
+fn stampPath(a: Allocator, env_dir: []const u8) ![]const u8 {
+    return std.fs.path.join(a, &.{ env_dir, "setup-done.json" });
+}
+
+fn loadStamps(a: Allocator, io: std.Io, env_dir: []const u8) []const []const u8 {
+    const raw = std.Io.Dir.cwd().readFileAlloc(io, stampPath(a, env_dir) catch return &.{}, a, .limited(1024 * 1024)) catch return &.{};
+    const v = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch return &.{};
+    return json_util.cloneStringArray(a, v, "commands") catch &.{};
+}
+
+fn saveStamp(a: Allocator, io: std.Io, env_dir: []const u8, key: []const u8) void {
+    var list: std.ArrayList([]const u8) = .empty;
+    list.appendSlice(a, loadStamps(a, io, env_dir)) catch return;
+    for (list.items) |k| if (std.mem.eql(u8, k, key)) return;
+    list.append(a, key) catch return;
+    var aw: std.Io.Writer.Allocating = .init(a);
+    aw.writer.writeAll("{\"commands\":[") catch return;
+    for (list.items, 0..) |k, i| {
+        if (i > 0) aw.writer.writeByte(',') catch return;
+        json_util.writeJsonString(&aw.writer, k) catch return;
+    }
+    aw.writer.writeAll("]}\n") catch return;
+    std.Io.Dir.cwd().createDirPath(io, env_dir) catch return;
+    const path = stampPath(a, env_dir) catch return;
+    std.Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = aw.writer.buffered() }) catch {};
+}
+
 /// The course's `setup` commands. Entries without a command are skipped.
 fn parseCommands(a: Allocator, root: std.json.Value) ![]const Step {
     var out: std.ArrayList(Step) = .empty;
@@ -116,7 +147,7 @@ fn parseCommands(a: Allocator, root: std.json.Value) ![]const Step {
 }
 
 /// Builds the step list: what is already in place is marked done right away.
-fn plan(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8, course_dir: []const u8) ![]Step {
+fn plan(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8, course_dir: []const u8, env_dir: []const u8) !Plan {
     const cr = try service.courseRequirements(a, io, cfg, course_id);
     const installed = try runtime.loadInstalled(a, io);
     var steps: std.ArrayList(Step) = .empty;
@@ -160,12 +191,26 @@ fn plan(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const 
     const manifest_path = try std.fs.path.join(a, &.{ course_dir, "course.json" });
     const raw = try std.Io.Dir.cwd().readFileAlloc(io, manifest_path, a, .limited(4 * 1024 * 1024));
     const root = try std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{});
-    try steps.appendSlice(a, try parseCommands(a, root));
+    // A command stays done while it and the tool versions are unchanged.
+    var tools_sig: std.Io.Writer.Allocating = .init(a);
+    for (steps.items) |st| if (st.tool) |t| try tools_sig.writer.print("{s}@{s} ", .{ t.id, t.version });
+    const stamps = loadStamps(a, io, env_dir);
+    for (try parseCommands(a, root)) |cmd| {
+        var c = cmd;
+        c.key = try std.fmt.allocPrint(a, "{s}\x1f{s}", .{ try std.mem.join(a, " ", c.argv), tools_sig.writer.buffered() });
+        for (stamps) |k| if (std.mem.eql(u8, k, c.key)) {
+            c.state = .done;
+            c.setMessage("Done earlier");
+        };
+        try steps.append(a, c);
+    }
 
     const runner = env_svc.runnerPluginIdAlloc(a, io, cfg, course_id) catch "";
     if (runner.len > 0) try steps.append(a, .{ .kind = .prepare, .id = runner, .label = try std.fmt.allocPrint(a, "Prepare {s}", .{runner}) });
-    return steps.items;
+    return .{ .steps = steps.items, .warnings = cr.warnings };
 }
+
+const Plan = struct { steps: []Step, warnings: []const spec.Warning };
 
 // ---- jobs ----
 
@@ -184,7 +229,7 @@ pub fn start(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: [
     job.course_id = try a.dupe(u8, course_id);
     job.course_dir = try std.fs.path.join(a, &.{ cfg.courses_dir, course_id });
     job.env_dir = try env_svc.getCourseEnvDir(a, cfg.data_dir, course_id);
-    job.steps = try plan(a, io, cfg, course_id, job.course_dir);
+    job.steps = (try plan(a, io, cfg, course_id, job.course_dir, job.env_dir)).steps;
 
     jobs_mutex.lockUncancelable(io);
     defer jobs_mutex.unlock(io);
@@ -398,7 +443,7 @@ fn tail(text: []const u8, max: usize) []const u8 {
 fn runCommands(a: Allocator, io: std.Io, job: *Job, tools_ok: bool) void {
     var env: ?ToolEnv = null;
     for (job.steps, 0..) |s, i| {
-        if (s.kind != .command) continue;
+        if (s.kind != .command or s.state == .done) continue;
         if (!tools_ok) {
             setState(io, job, i, .skipped, "Waits for the tools above");
             continue;
@@ -434,7 +479,10 @@ fn runCommands(a: Allocator, io: std.Io, job: *Job, tools_ok: bool) void {
         } else if (out.exit_code != 0) {
             const why = tail(if (out.stderr.len > 0) out.stderr else out.stdout, 360);
             setState(io, job, i, .failed, std.fmt.allocPrint(a, "Exit code {d}: {s}", .{ out.exit_code, why }) catch "Failed");
-        } else setState(io, job, i, .done, tail(out.stdout, 200));
+        } else {
+            saveStamp(a, io, job.env_dir, s.key);
+            setState(io, job, i, .done, tail(out.stdout, 200));
+        }
     }
 }
 
@@ -470,6 +518,41 @@ fn runPrepare(a: Allocator, io: std.Io, job: *Job, ok: bool) void {
 
 // ---- JSON ----
 
+const Totals = struct { received: u64 = 0, total: u64 = 0, ready: bool = true };
+
+/// Bytes still to download (tools installed before the job count neither way) and whether every
+/// required step is done.
+fn totals(steps: []const Step) Totals {
+    var t: Totals = .{};
+    for (steps) |s| {
+        if (s.kind == .tool and s.total > 0 and s.state != .failed and !(s.state == .done and s.phase.len == 0)) {
+            t.total += s.total;
+            t.received += @min(s.received, s.total);
+        }
+        if (!s.optional and s.state != .done) t.ready = false;
+    }
+    return t;
+}
+
+fn writeSteps(w: *std.Io.Writer, steps: []const Step) !void {
+    try w.writeAll("\"steps\":[");
+    for (steps, 0..) |s, i| {
+        if (i > 0) try w.writeByte(',');
+        try w.print("{{\"kind\":\"{s}\",\"id\":", .{@tagName(s.kind)});
+        try json_util.writeJsonString(w, s.id);
+        try w.writeAll(",\"label\":");
+        try json_util.writeJsonString(w, s.label);
+        try w.print(",\"optional\":{},\"state\":\"{s}\",\"phase\":\"{s}\",\"received\":{d},\"total\":{d},\"url\":", .{ s.optional, @tagName(s.state), s.phase, s.received, s.total });
+        try json_util.writeJsonString(w, s.url);
+        try w.writeAll(",\"command\":");
+        try json_util.writeJsonString(w, if (s.kind == .command) s.key[0 .. std.mem.indexOfScalar(u8, s.key, 0x1f) orelse s.key.len] else "");
+        try w.writeAll(",\"message\":");
+        try json_util.writeJsonString(w, s.message());
+        try w.writeByte('}');
+    }
+    try w.writeByte(']');
+}
+
 /// `{job_id, course_id, state, ready, received, total, steps:[…]}`; null when unknown.
 pub fn jobJson(a: Allocator, io: std.Io, id: u32) !?[]u8 {
     jobs_mutex.lockUncancelable(io);
@@ -478,36 +561,49 @@ pub fn jobJson(a: Allocator, io: std.Io, id: u32) !?[]u8 {
     job.lock(io);
     defer job.unlock(io);
 
-    var received: u64 = 0;
-    var total: u64 = 0;
-    var ready = job.state == .done;
-    for (job.steps) |s| {
-        if (s.kind == .tool and s.total > 0 and s.state != .failed) {
-            // Tools already installed before this job count neither way.
-            if (!(s.state == .done and s.phase.len == 0)) {
-                total += s.total;
-                received += @min(s.received, s.total);
-            }
-        }
-        if (!s.optional and s.state != .done) ready = false;
-    }
-
+    const t = totals(job.steps);
     var aw: std.Io.Writer.Allocating = .init(a);
     const w = &aw.writer;
     try w.print("{{\"job_id\":{d},\"course_id\":", .{job.id});
     try json_util.writeJsonString(w, job.course_id);
-    try w.print(",\"state\":\"{s}\",\"ready\":{},\"received\":{d},\"total\":{d},\"steps\":[", .{ @tagName(job.state), ready, received, total });
-    for (job.steps, 0..) |s, i| {
+    try w.print(",\"state\":\"{s}\",\"ready\":{},\"received\":{d},\"total\":{d},", .{ @tagName(job.state), job.state == .done and t.ready, t.received, t.total });
+    try writeSteps(w, job.steps);
+    try w.writeByte('}');
+    return try aw.toOwnedSlice();
+}
+
+/// What setting up the course would do, without doing it:
+/// `{course_id, job_id (running job or null), ready, total, steps:[…], warnings:[…]}`.
+pub fn planJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8) ![]u8 {
+    if (!env_svc.isSafeId(course_id)) return error.InvalidId;
+    const course_dir = try std.fs.path.join(a, &.{ cfg.courses_dir, course_id });
+    const env_dir = try env_svc.getCourseEnvDir(a, cfg.data_dir, course_id);
+    const p = plan(a, io, cfg, course_id, course_dir, env_dir) catch |err| switch (err) {
+        error.FileNotFound => return error.CourseNotFound,
+        else => return err,
+    };
+    // The runner's preparation is done when its own check says so.
+    for (p.steps) |*s| if (s.kind == .prepare) {
+        const raw = env_svc.checkCourseEnvironmentJsonAlloc(a, io, cfg, course_id) catch continue;
+        const v = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch continue;
+        if (json_util.getObjBool(v, "ready") orelse false) {
+            s.state = .done;
+            s.setMessage("Ready");
+        }
+    };
+    const t = totals(p.steps);
+    var aw: std.Io.Writer.Allocating = .init(a);
+    const w = &aw.writer;
+    try w.writeAll("{\"course_id\":");
+    try json_util.writeJsonString(w, course_id);
+    try w.writeAll(",\"job_id\":");
+    if (runningFor(io, course_id)) |id| try w.print("{d}", .{id}) else try w.writeAll("null");
+    try w.print(",\"ready\":{},\"total\":{d},", .{ t.ready, t.total });
+    try writeSteps(w, p.steps);
+    try w.writeAll(",\"warnings\":[");
+    for (p.warnings, 0..) |wa, i| {
         if (i > 0) try w.writeByte(',');
-        try w.print("{{\"kind\":\"{s}\",\"id\":", .{@tagName(s.kind)});
-        try json_util.writeJsonString(w, s.id);
-        try w.writeAll(",\"label\":");
-        try json_util.writeJsonString(w, s.label);
-        try w.print(",\"optional\":{},\"state\":\"{s}\",\"phase\":\"{s}\",\"received\":{d},\"total\":{d},\"url\":", .{ s.optional, @tagName(s.state), s.phase, s.received, s.total });
-        try json_util.writeJsonString(w, s.url);
-        try w.writeAll(",\"message\":");
-        try json_util.writeJsonString(w, s.message());
-        try w.writeByte('}');
+        try json_util.writeJsonString(w, if (wa.dep_id.len > 0) try std.fmt.allocPrint(a, "{s}: {s}", .{ wa.dep_id, wa.text }) else wa.text);
     }
     try w.writeAll("]}");
     return try aw.toOwnedSlice();

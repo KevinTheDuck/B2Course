@@ -12,7 +12,7 @@ import { formatHours, formatMinutes, relativeDay, summarize } from "./activity";
 import ConfirmModal from "@/shared/components/ConfirmModal.vue";
 import { useToastStore } from "@/shared/toast";
 import { useVimStore } from "@/features/vim/store";
-import CourseEnvModal from "./CourseEnvModal.vue";
+import CourseSetupModal from "./CourseSetupModal.vue";
 import { useCoursesStore } from "./store";
 
 const courses = useCoursesStore();
@@ -29,7 +29,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const cursor = ref(0);
 const listEl = ref<HTMLElement | null>(null);
 
-const envModalTarget = ref<{ id: string; title: string; fromImport: boolean; installed?: string[] } | null>(null);
+const envModalTarget = ref<{ id: string; title: string; installed?: string[] } | null>(null);
 const deleteTarget = ref<{ id: string; title: string } | null>(null);
 
 const PAGE_SIZE = 5;
@@ -151,7 +151,7 @@ async function handleClone() {
     gitUrl.value = "";
     gitToken.value = "";
     cloneOpen.value = false;
-    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true, installed: summary.installed_plugins };
+    envModalTarget.value = { id: summary.id, title: summary.title, installed: summary.installed_plugins };
   } catch (err) {
     toast.show(`Clone failed: ${(err as Error).message}`, "err");
   } finally {
@@ -166,7 +166,7 @@ async function handleBundleChange(ev: Event) {
   importing.value = true;
   try {
     const summary = await courses.importBundleFile(file);
-    envModalTarget.value = { id: summary.id, title: summary.title, fromImport: true, installed: summary.installed_plugins };
+    envModalTarget.value = { id: summary.id, title: summary.title, installed: summary.installed_plugins };
   } catch (err) {
     toast.show(`Import failed: ${(err as Error).message}`, "err");
   } finally {
@@ -422,11 +422,11 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="btn xs btn-ghost"
-                title="Environment & cache"
-                @click="envModalTarget = { id: c.id, title: c.title, fromImport: false }"
+                title="Set up what this course needs"
+                @click="envModalTarget = { id: c.id, title: c.title }"
               >
                 <AppIcon name="runner" :size="13" />
-                Env
+                Set up
               </button>
               <a
                 class="btn xs btn-ghost"
@@ -454,11 +454,11 @@ onUnmounted(() => {
 
     <AppPager v-model:page="page" :pages="pages" class="lib-pager" />
 
-    <CourseEnvModal
+    <CourseSetupModal
       :open="!!envModalTarget"
       :course-id="envModalTarget?.id || ''"
       :course-title="envModalTarget?.title"
-      :from-import="envModalTarget?.fromImport"
+      show-open
       :installed-plugins="envModalTarget?.installed"
       @close="envModalTarget = null"
       @open-course="(id) => { envModalTarget = null; openOverview(id); }"

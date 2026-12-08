@@ -5,6 +5,7 @@
 //!   POST   /api/v1/deps/install        {course_id, id} → {job_id}
 //!   GET    /api/v1/deps/jobs/{job}     install progress
 //!   DELETE /api/v1/deps/{id}           remove a managed install
+//!   GET    /api/v1/courses/{id}/setup  what setting up would do (steps, download size)
 //!   POST   /api/v1/courses/{id}/setup  set up everything the course needs → {job_id}
 //!   GET    /api/v1/setup/jobs/{job}    that job's steps and combined progress
 //!
@@ -58,6 +59,19 @@ pub fn route(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.ht
             return true;
         };
         try http_server.sendJson(req, .accepted, try std.fmt.allocPrint(a, "{{\"job_id\":{d}}}", .{job_id}));
+        return true;
+    }
+    if (std.mem.startsWith(u8, path, "/api/v1/courses/") and std.mem.endsWith(u8, path, "/setup") and method == .GET) {
+        const course_id = path["/api/v1/courses/".len .. path.len - "/setup".len];
+        const body = setup.planJson(a, io, cfg, course_id) catch |err| {
+            switch (err) {
+                error.InvalidId => try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null),
+                error.CourseNotFound => try http_server.sendError(gpa, req, .not_found, "COURSE_NOT_FOUND", "Course not found", course_id),
+                else => try http_server.sendError(gpa, req, .internal_server_error, "SETUP_PLAN_FAILED", @errorName(err), course_id),
+            }
+            return true;
+        };
+        try http_server.sendJson(req, .ok, body);
         return true;
     }
     if (std.mem.startsWith(u8, path, "/api/v1/setup/jobs/") and method == .GET) {
