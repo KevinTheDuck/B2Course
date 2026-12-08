@@ -580,6 +580,18 @@ def module_name(path: Path) -> str | None:
     return m.group(1) if m else None
 
 
+# A linker older than the system's C runtime can't read the runtime's newer SFrame (stack trace)
+# sections, e.g. the bundled binutils 2.45 against glibc built with binutils 2.46+. It leaves that
+# optional section out of the program, says so, and still links; the program is unaffected.
+HARMLESS_LINK_LINE = re.compile(r"ld(\.bfd)?(\.exe)?: error in .*\(\.sframe\); no \.sframe will be created\s*$")
+
+
+def drop_harmless_link_lines(stderr_text: str) -> str:
+    lines = stderr_text.splitlines(keepends=True)
+    kept = [l for l in lines if not HARMLESS_LINK_LINE.search(l)]
+    return stderr_text if len(kept) == len(lines) else "".join(kept)
+
+
 def parse_diagnostics(stderr_text: str, workspace_dir: str, tests_dir: str) -> list[dict[str, Any]]:
     diags: list[dict[str, Any]] = []
     ws_prefix = str(Path(workspace_dir).resolve()) + os.sep
@@ -812,8 +824,9 @@ def run_exercise(params: dict[str, Any]) -> dict[str, Any]:
         exe_path = tmp_dir / ("a.exe" if os.name == "nt" else "a.out")
         link_cmd = [compiler, *extra_flags, *link_objs, *link_flags, "-o", str(exe_path)]
         l_proc = subprocess.run(link_cmd, cwd=str(tmp_dir), capture_output=True, text=True, timeout=30)
-        if l_proc.stderr:
-            all_stderr.append(l_proc.stderr)
+        link_stderr = l_proc.stderr if l_proc.returncode != 0 else drop_harmless_link_lines(l_proc.stderr)
+        if link_stderr:
+            all_stderr.append(link_stderr)
         if l_proc.returncode != 0:
             stderr_joined = "\n".join(all_stderr)
             return {

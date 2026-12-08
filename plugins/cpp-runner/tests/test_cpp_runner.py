@@ -104,6 +104,8 @@ B2C_RUN_ALL_TESTS()
             assert res["passed"] is True, f"{profile} failed: {res}"
             assert len(res["test_cases"]) == 2, f"Expected 2 test cases: {res}"
             assert all(t["passed"] for t in res["test_cases"])
+            # A linker older than the system's C runtime reports skipped SFrame sections; not shown.
+            assert "no .sframe will be created" not in res.get("stderr", ""), f"{profile}: {res['stderr']}"
 
         # Verify compile error produces structured diagnostics
         (ws / "math_ops.hpp").write_text("inline int add_values(int a, int b) { return missing_sym; }\n", encoding="utf-8")
