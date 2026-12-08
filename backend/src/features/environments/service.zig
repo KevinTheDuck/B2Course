@@ -299,6 +299,15 @@ fn callRunnerEnvRpc(
     return out.toOwnedSlice();
 }
 
+/// The plugin that runs this course's code, or "" when it has none.
+pub fn runnerPluginIdAlloc(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8) ![]u8 {
+    var reg = try plugin_registry.PluginRegistry.load(gpa, io, cfg.plugins_dir);
+    defer reg.deinit(gpa);
+    var ctx = try loadCourseEnvContext(gpa, io, cfg, &reg, course_id);
+    defer ctx.deinit(gpa);
+    return gpa.dupe(u8, ctx.runner_plugin_id);
+}
+
 pub fn checkCourseEnvironmentJsonAlloc(
     gpa: Allocator,
     io: std.Io,

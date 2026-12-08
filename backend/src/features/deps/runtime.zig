@@ -169,13 +169,27 @@ pub fn binDirsOf(a: Allocator, d: Installed) ![]const []const u8 {
     return out.toOwnedSlice(a);
 }
 
-/// Environment variables of every managed install, `${dir}` expanded.
+/// Environment variables of every managed install, `${dir}` expanded. Variables that point into a
+/// course's environment folder (`${env}`) are left out: they need `courseEnvVars`.
 pub fn managedEnvVars(a: Allocator, list: []const Installed) ![]const EnvVar {
+    return expandEnvVars(a, list, null);
+}
+
+/// Environment variables of `list` for work on one course: `${dir}` is the install folder and
+/// `${env}` the course's environment folder, so tool settings stay out of the user's own setup.
+pub fn courseEnvVars(a: Allocator, list: []const Installed, env_dir: []const u8) ![]const EnvVar {
+    return expandEnvVars(a, list, env_dir);
+}
+
+fn expandEnvVars(a: Allocator, list: []const Installed, env_dir: ?[]const u8) ![]const EnvVar {
     const deps_dir = try depsDirAlloc(a);
     var out: std.ArrayList(EnvVar) = .empty;
     for (list) |d| for (d.env) |e| {
+        const uses_env = std.mem.indexOf(u8, e.value, "${env}") != null;
+        if (uses_env and env_dir == null) continue;
         const dir = try std.fs.path.join(a, &.{ deps_dir, d.dir });
-        const value = try std.mem.replaceOwned(u8, a, e.value, "${dir}", dir);
+        var value = try std.mem.replaceOwned(u8, a, e.value, "${dir}", dir);
+        if (uses_env) value = try std.mem.replaceOwned(u8, a, value, "${env}", env_dir.?);
         try out.append(a, .{ .name = e.name, .value = value });
     };
     return out.toOwnedSlice(a);

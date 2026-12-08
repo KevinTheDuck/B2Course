@@ -363,6 +363,7 @@ fn verifyTools(a: Allocator, io: std.Io, o: Out, args: Args) !u8 {
             } else |e| {
                 r.message = try a.dupe(u8, @errorName(e));
             }
+            install.discardDownload(a, io, target);
             if (!r.ok) failed = true;
             o.err("{s} {s} {s}\n", .{ if (r.ok) "ok" else "FAILED", r.found, r.message });
             try results.append(a, r);
@@ -395,10 +396,13 @@ fn verifyHeader(a: Allocator, io: std.Io, r: *VerifyResult, t: catalog.Tool, tar
     const bins: []const []const u8 = if (target.bin.len > 0) target.bin else &.{"."};
     for (t.checks) |c| for (bins) |b| {
         const name = if (is_windows) try std.mem.concat(a, u8, &.{ c.command[0], ".exe" }) else c.command[0];
-        const path = try std.fs.path.join(a, &.{ out_dir, b, name });
+        const dir = try std.fs.path.join(a, &.{ out_dir, b });
+        // macOS file systems ignore case ("blender" runs Blender.app/Contents/MacOS/Blender).
+        const file = (if (std.mem.startsWith(u8, platform, "macos")) try findNoCase(a, io, dir, name) else name) orelse continue;
+        const path = try std.fs.path.join(a, &.{ dir, file });
         var head: [4096]u8 = undefined;
         const n = readHead(io, path, &head) orelse continue;
-        r.program = try std.fs.path.join(a, &.{ b, name });
+        r.program = try std.fs.path.join(a, &.{ b, file });
         r.checked = "header";
         const found = binaryPlatform(head[0..n]) orelse {
             r.message = "not a PE, Mach-O or ELF program";
@@ -413,6 +417,15 @@ fn verifyHeader(a: Allocator, io: std.Io, r: *VerifyResult, t: catalog.Tool, tar
         return;
     };
     r.message = "the check program is not in the bin folder";
+}
+
+/// The entry of `dir` named `name` ignoring case.
+fn findNoCase(a: Allocator, io: std.Io, dir: []const u8, name: []const u8) !?[]const u8 {
+    var d = std.Io.Dir.cwd().openDir(io, dir, .{ .iterate = true }) catch return null;
+    defer d.close(io);
+    var it = d.iterate();
+    while (try it.next(io)) |e| if (std.ascii.eqlIgnoreCase(e.name, name)) return try a.dupe(u8, e.name);
+    return null;
 }
 
 fn readHead(io: std.Io, path: []const u8, buf: []u8) ?usize {

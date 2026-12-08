@@ -31,25 +31,8 @@ pub const os_name: []const u8 = switch (builtin.os.tag) {
     else => "linux",
 };
 
-pub const MinOs = struct { os: []const u8, version: []const u8 };
-
-pub const Tool = struct {
-    id: []const u8,
-    version: []const u8,
-    label: []const u8 = "",
-    description: []const u8 = "",
-    source: []const u8 = "",
-    /// Alternatives: the first whose program is in the tool's bin folders is run.
-    checks: []const spec.Check = &.{},
-    min_os: []const MinOs = &.{},
-    /// OS parts this tool needs on the chosen platform's OS (for example "command-line-tools").
-    os_components: []const []const u8 = &.{},
-    env: []const runtime.EnvVar = &.{},
-    /// Platforms the entry has a file for.
-    platforms: []const []const u8 = &.{},
-    /// The chosen platform's file; null when the entry has none for it.
-    file: ?spec.ArchiveTarget = null,
-};
+pub const MinOs = spec.MinOs;
+pub const Tool = spec.Tool;
 
 const known_tool_keys = [_][]const u8{ "id", "version", "label", "description", "source", "check", "min_os", "os_components", "env", "files" };
 
@@ -72,16 +55,8 @@ pub fn parseTool(a: Allocator, v: std.json.Value, platform: []const u8, by: []co
     }
     try spec.warnUnknownKeys(a, warns, id, by, v, &known_tool_keys, "");
 
-    var checks: std.ArrayList(spec.Check) = .empty;
-    if (v.object.get("check")) |cv| switch (cv) {
-        .array => |arr| for (arr.items) |item| if (try spec.parseCheck(a, item, warns, id, by)) |c| try checks.append(a, c),
-        else => if (try spec.parseCheck(a, cv, warns, id, by)) |c| try checks.append(a, c),
-    };
-    for (checks.items) |c| if (c.command.len == 0) {
-        try spec.warn(a, warns, id, by, false, "check needs a \"command\"", .{});
-        return null;
-    };
-    if (checks.items.len == 0) try spec.warn(a, warns, id, by, false, "tool has no \"check\" command", .{});
+    const checks = try spec.parseChecks(a, v.object.get("check"), warns, id, by);
+    if (checks.len == 0) try spec.warn(a, warns, id, by, false, "tool has no \"check\" command", .{});
 
     var min_os: std.ArrayList(MinOs) = .empty;
     if (v.object.get("min_os")) |mv| if (mv == .object) {
@@ -128,7 +103,7 @@ pub fn parseTool(a: Allocator, v: std.json.Value, platform: []const u8, by: []co
         .label = try a.dupe(u8, json_util.getObjString(v, "label") orelse ""),
         .description = try a.dupe(u8, json_util.getObjString(v, "description") orelse ""),
         .source = try a.dupe(u8, json_util.getObjString(v, "source") orelse ""),
-        .checks = try checks.toOwnedSlice(a),
+        .checks = checks,
         .min_os = try min_os.toOwnedSlice(a),
         .os_components = components,
         .env = try runtime.parseEnvObject(a, v.object.get("env")),
@@ -210,9 +185,9 @@ test "catalog entries parse for every platform and resolve by id@version" {
             try std.testing.expect(t.label.len > 0);
             for (t.platforms) |tp| if (std.mem.eql(u8, tp, p)) try std.testing.expect(t.file != null);
         }
-        // Every proof tool has a file for the desktop platforms our CI covers.
+        // Every tool has a file for the desktop platforms our CI covers.
         if (std.mem.eql(u8, p, "linux-x86_64") or std.mem.eql(u8, p, "windows-x86_64") or std.mem.eql(u8, p, "macos-arm64")) {
-            for ([_][]const u8{ "python", "uv", "ffmpeg", "blender", "cxx" }) |id| {
+            for ([_][]const u8{ "python", "uv", "node", "go", "cxx", "cmake", "ninja", "ffmpeg", "blender", "godot", "pandoc", "tectonic" }) |id| {
                 const t = find(tools, .{ .id = id }) orelse return error.TestMissingTool;
                 try std.testing.expect(t.file != null);
             }

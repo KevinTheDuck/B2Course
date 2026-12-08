@@ -63,6 +63,8 @@ function statusText(it: DependencyItem): string {
       return `Too old · ${it.version}`;
     case "unknown":
       return "Not checked";
+    case "unavailable":
+      return "Not available for this computer";
     default:
       return it.optional ? "Optional" : "Missing";
   }

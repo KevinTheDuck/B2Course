@@ -109,7 +109,7 @@ jobs:
         run: |
           { echo; echo "### import std with Clang"; echo; } >> "$GITHUB_STEP_SUMMARY"
           status=0
-          for dir in "$RUNNER_TEMP"/b2c/deps/cxx-*/*/bin "$RUNNER_TEMP"/b2c/deps/clang-*/*/bin; do
+          for dir in "$RUNNER_TEMP"/b2c/deps/cxx-*/*/bin; do
             [[ -x "$dir/clang++" ]] || continue
             echo "::group::$dir"
             out="$(bash scripts/ci/clang-import-std.sh "$dir" "$WORK/import-std-$(basename "$(dirname "$dir")")" 2>&1)" || status=1

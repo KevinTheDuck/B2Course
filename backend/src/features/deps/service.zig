@@ -2,17 +2,13 @@
 //!
 //! Effective list = the course's own `requires`, plus the `requires` of every plugin it uses
 //! (course.json `plugins` and `environment.runner`), plus Python for plugins whose backend is a
-//! Python script, merged by id and completed from the built-in catalog.
+//! Python script, merged by id and resolved against the built-in catalog (tools.json).
 const std = @import("std");
-const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const config_mod = @import("../../core/config.zig");
-const core_environ = @import("../../core/environ.zig");
 const json_util = @import("../../core/json_util.zig");
 const process_runner = @import("../../core/process_runner.zig");
 const carry = @import("../plugins/carry.zig");
-const manifest = @import("../plugins/manifest.zig");
-const plugin_rpc = @import("../plugins/rpc_client.zig");
 const env_svc = @import("../environments/service.zig");
 const spec = @import("spec.zig");
 const runtime = @import("runtime.zig");
@@ -84,14 +80,22 @@ pub fn recordUnsupported(a: Allocator, io: std.Io, data_dir: []const u8, course_
     }
 }
 
-// ---- checks ----
+// ---- status ----
 
-pub const Status = enum { ready, missing, too_old, unknown };
+pub const Status = enum {
+    ready,
+    missing,
+    too_old,
+    /// No portable build for this platform, or not in the catalog at all.
+    unavailable,
+    /// Manual software without a check.
+    unknown,
+};
 
 pub const CheckResult = struct {
     status: Status = .missing,
     version: []const u8 = "",
-    /// "managed" (installed by B2Course), "system", or "" when not found.
+    /// "managed" (installed by B2Course), "system" (manual software), or "" when not found.
     where: []const u8 = "",
     detail: []const u8 = "",
 };
@@ -101,18 +105,39 @@ fn judge(version: []const u8, min_version: []const u8) Status {
     return if (spec.compareVersions(version, min_version) == .lt) .too_old else .ready;
 }
 
-pub fn checkRequirement(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: spec.Requirement) !CheckResult {
-    if (std.mem.eql(u8, req.id, "python")) {
-        const py = (try runtime.resolvePython(a, io)) orelse return .{ .status = .missing, .detail = "No Python 3.9+ found" };
-        const cmd = try std.mem.join(a, " ", py.argv);
-        return .{ .status = judge(py.version, req.min_version), .version = py.version, .where = if (py.managed) "managed" else "system", .detail = cmd };
+/// Whether every bin folder of an install is on disk.
+fn installPresent(a: Allocator, io: std.Io, d: runtime.Installed) bool {
+    const dirs = runtime.binDirsOf(a, d) catch return false;
+    for (dirs) |dir| {
+        const st = std.Io.Dir.cwd().statFile(io, dir, .{}) catch return false;
+        if (st.kind != .directory) return false;
     }
+    return true;
+}
+
+/// Status of one requirement. Private installs are read from installed.json (nothing is run, so it
+/// is instant and the same on every OS); only manual software is looked for on the computer.
+pub fn checkRequirement(a: Allocator, io: std.Io, installed: []const runtime.Installed, req: spec.Requirement) !CheckResult {
+    if (req.tool) |t| {
+        if (t.file == null) return .{ .status = .unavailable, .version = t.version, .detail = try std.fmt.allocPrint(a, "No portable build of {s} {s} for {s}", .{ t.id, t.version, spec.platform_key }) };
+        if (judge(t.version, req.min_version) == .too_old)
+            return .{ .status = .too_old, .version = t.version, .detail = try std.fmt.allocPrint(a, "The catalog has {s} {s}; {s} or newer is needed", .{ t.id, t.version, req.min_version }) };
+        if (runtime.findInstalled(installed, t.id)) |d| {
+            if (std.mem.eql(u8, d.version, t.version) and installPresent(a, io, d)) {
+                const deps_dir = try runtime.depsDirAlloc(a);
+                return .{ .status = .ready, .version = d.version, .where = "managed", .detail = try std.fs.path.join(a, &.{ deps_dir, d.dir }) };
+            }
+            if (!std.mem.eql(u8, d.version, t.version))
+                return .{ .status = .missing, .detail = try std.fmt.allocPrint(a, "{s} is installed; this course uses {s}", .{ d.version, t.version }) };
+        }
+        return .{ .status = .missing };
+    }
+    if (!req.isManual()) return .{ .status = .unavailable, .detail = "Not in the B2Course tool catalog" };
     if (req.checks.len == 0) return .{ .status = .unknown, .detail = "No check declared" };
 
     var best: CheckResult = .{ .status = .missing };
     for (req.checks) |c| {
-        const r = if (c.plugin.len > 0) try pluginCheck(a, io, cfg, c.plugin, req.id) else try commandCheck(a, io, c);
-        const res = r orelse continue;
+        const res = (try commandCheck(a, io, c)) orelse continue;
         const status = judge(res.version, req.min_version);
         if (status == .ready) return .{ .status = .ready, .version = res.version, .where = res.where, .detail = res.detail };
         if (best.status == .missing) best = .{ .status = status, .version = res.version, .where = res.where, .detail = res.detail };
@@ -120,101 +145,17 @@ pub fn checkRequirement(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, req
     return best;
 }
 
+/// Runs a manual tool's check command, found on the computer's PATH.
 fn commandCheck(a: Allocator, io: std.Io, c: spec.Check) !?CheckResult {
-    var prep = try runtime.prepare(a, io, c.command);
-    defer prep.deinit(a);
-    const out = process_runner.runCaptureEnv(a, io, prep.argv, null, prep.env, 15_000, 256 * 1024) catch return null;
+    const out = process_runner.runCaptureEnv(a, io, c.command, null, null, 15_000, 256 * 1024) catch return null;
     if (out.timed_out) return null;
     const combined = try std.mem.concat(a, u8, &.{ out.stdout, "\n", out.stderr });
     const version = spec.extractVersion(combined, c.version_after);
     if (out.exit_code != 0 and version == null) return null;
-    const managed = !std.mem.eql(u8, prep.argv[0], c.command[0]);
-    const where_path = if (managed) prep.argv[0] else c.command[0];
     return .{
         .version = if (version) |v| try a.dupe(u8, v) else "",
-        .where = if (managed) "managed" else "system",
-        .detail = try a.dupe(u8, where_path),
-    };
-}
-
-fn pluginCheck(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, plugin_id: []const u8, dep_id: []const u8) !?CheckResult {
-    if (!env_svc.isSafeId(plugin_id)) return null;
-    const dir = try std.fs.path.join(a, &.{ cfg.plugins_dir, plugin_id });
-    const plug = manifest.PluginManifest.loadFromFile(a, io, dir) catch return null;
-    var params: std.Io.Writer.Allocating = .init(a);
-    try params.writer.writeAll("{\"id\":");
-    try json_util.writeJsonString(&params.writer, dep_id);
-    try params.writer.print(",\"platform\":\"{s}\"}}", .{spec.platform_key});
-    const raw = plugin_rpc.callRaw(a, io, plug, "deps/check", params.writer.buffered()) catch return null;
-    const parsed = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch return null;
-    const result = if (parsed == .object) parsed.object.get("result") orelse return null else return null;
-    if (!(json_util.getObjBool(result, "found") orelse false)) return null;
-    return .{
-        .version = try a.dupe(u8, json_util.getObjString(result, "version") orelse ""),
-        .where = if (json_util.getObjBool(result, "managed") orelse false) "managed" else "system",
-        .detail = try a.dupe(u8, json_util.getObjString(result, "detail") orelse ""),
-    };
-}
-
-// ---- package managers ----
-
-fn managerBinary(key: []const u8) []const u8 {
-    if (std.mem.eql(u8, key, "brew_cask")) return "brew";
-    if (std.mem.eql(u8, key, "apt")) return "apt-get";
-    return key;
-}
-
-const extra_bin_dirs: []const []const u8 = switch (builtin.os.tag) {
-    .macos => &.{ "/opt/homebrew/bin", "/usr/local/bin" },
-    .windows => &.{},
-    else => &.{ "/usr/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin" },
-};
-
-/// Whether a package manager's program is on PATH (or in its usual folder).
-pub fn managerAvailable(a: Allocator, io: std.Io, key: []const u8) bool {
-    core_environ.refreshPath(io);
-    var dirs: std.ArrayList([]const u8) = .empty;
-    if (core_environ.get()) |e| if (e.get("PATH")) |p| {
-        var it = std.mem.tokenizeScalar(u8, p, std.fs.path.delimiter);
-        while (it.next()) |d| dirs.append(a, d) catch return false;
-    };
-    dirs.appendSlice(a, extra_bin_dirs) catch return false;
-    if (builtin.os.tag == .windows) if (core_environ.get()) |e| if (e.get("LOCALAPPDATA")) |l| {
-        const wa = std.fs.path.join(a, &.{ l, "Microsoft", "WindowsApps" }) catch return false;
-        dirs.append(a, wa) catch return false;
-    };
-    const found = runtime.findExecutable(a, io, dirs.items, managerBinary(key)) catch return false;
-    return found != null;
-}
-
-/// The command a learner runs to install with a package manager (shown, never run by the host).
-pub fn packageCommand(a: Allocator, key: []const u8, ids: []const []const u8) ![]u8 {
-    const joined = try std.mem.join(a, " ", ids);
-    const first = ids[0];
-    if (std.mem.eql(u8, key, "winget")) return std.fmt.allocPrint(a, "winget install --id {s} -e", .{first});
-    if (std.mem.eql(u8, key, "scoop")) return std.fmt.allocPrint(a, "scoop install {s}", .{joined});
-    if (std.mem.eql(u8, key, "choco")) return std.fmt.allocPrint(a, "choco install {s} -y", .{joined});
-    if (std.mem.eql(u8, key, "brew")) return std.fmt.allocPrint(a, "brew install {s}", .{joined});
-    if (std.mem.eql(u8, key, "brew_cask")) return std.fmt.allocPrint(a, "brew install --cask {s}", .{joined});
-    if (std.mem.eql(u8, key, "apt")) return std.fmt.allocPrint(a, "sudo apt install {s}", .{joined});
-    if (std.mem.eql(u8, key, "dnf")) return std.fmt.allocPrint(a, "sudo dnf install {s}", .{joined});
-    if (std.mem.eql(u8, key, "pacman")) return std.fmt.allocPrint(a, "sudo pacman -S --needed {s}", .{joined});
-    if (std.mem.eql(u8, key, "zypper")) return std.fmt.allocPrint(a, "sudo zypper install {s}", .{joined});
-    if (std.mem.eql(u8, key, "apk")) return std.fmt.allocPrint(a, "sudo apk add {s}", .{joined});
-    if (std.mem.eql(u8, key, "flatpak")) return std.fmt.allocPrint(a, "flatpak install flathub {s}", .{first});
-    return error.UnknownManager;
-}
-
-fn managerOs(key: []const u8) []const u8 {
-    for (spec.managers) |m| if (std.mem.eql(u8, m.key, key)) return m.os;
-    return "";
-}
-
-fn thisOs() []const u8 {
-    return switch (builtin.os.tag) {
-        .windows => "windows",
-        .macos => "macos",
-        else => "linux",
+        .where = "system",
+        .detail = try a.dupe(u8, c.command[0]),
     };
 }
 
@@ -235,60 +176,26 @@ fn writeStrArray(w: *std.Io.Writer, items: []const []const u8) !void {
     try w.writeByte(']');
 }
 
-fn writeOptions(a: Allocator, io: std.Io, w: *std.Io.Writer, req: spec.Requirement) !void {
+fn writeOptions(w: *std.Io.Writer, req: spec.Requirement) !void {
     try w.writeByte('[');
-    var first = true;
-    for (req.install) |r| switch (r) {
-        .archive => |ar| {
-            const t = ar.target orelse continue;
-            if (!first) try w.writeByte(',');
-            first = false;
-            try w.writeAll("{\"type\":\"archive\",\"version\":");
-            try json_util.writeJsonString(w, ar.version);
-            try w.writeAll(",\"host\":");
-            try json_util.writeJsonString(w, hostOf(t.url));
-            try w.writeAll(",\"url\":");
-            try json_util.writeJsonString(w, t.url);
-            try w.writeAll(",\"source\":");
-            try json_util.writeJsonString(w, ar.source);
-            try w.print(",\"size\":{d}}}", .{t.size});
-        },
-        .package => |pk| {
-            // This OS's managers, available ones first.
-            for ([_]bool{ true, false }) |want_available| {
-                for (pk.entries) |e| {
-                    if (!std.mem.eql(u8, managerOs(e.manager), thisOs())) continue;
-                    const available = managerAvailable(a, io, e.manager);
-                    if (available != want_available) continue;
-                    if (!first) try w.writeByte(',');
-                    first = false;
-                    try w.writeAll("{\"type\":\"package\",\"manager\":");
-                    try json_util.writeJsonString(w, e.manager);
-                    try w.writeAll(",\"command\":");
-                    try json_util.writeJsonString(w, try packageCommand(a, e.manager, e.ids));
-                    try w.print(",\"available\":{}}}", .{available});
-                }
-            }
-        },
-        .plugin => |pl| {
-            if (!first) try w.writeByte(',');
-            first = false;
-            try w.writeAll("{\"type\":\"plugin\",\"plugin\":");
-            try json_util.writeJsonString(w, pl.plugin);
-            try w.writeAll(",\"label\":");
-            try json_util.writeJsonString(w, pl.label);
-            try w.writeByte('}');
-        },
-        .manual => |m| {
-            if (!first) try w.writeByte(',');
-            first = false;
-            try w.writeAll("{\"type\":\"manual\",\"url\":");
-            try json_util.writeJsonString(w, m.url);
-            try w.writeAll(",\"label\":");
-            try json_util.writeJsonString(w, m.label);
-            try w.writeByte('}');
-        },
+    if (req.tool) |t| if (t.file) |f| {
+        try w.writeAll("{\"type\":\"archive\",\"version\":");
+        try json_util.writeJsonString(w, t.version);
+        try w.writeAll(",\"host\":");
+        try json_util.writeJsonString(w, hostOf(f.url));
+        try w.writeAll(",\"url\":");
+        try json_util.writeJsonString(w, f.url);
+        try w.writeAll(",\"source\":");
+        try json_util.writeJsonString(w, t.source);
+        try w.print(",\"size\":{d}}}", .{f.size});
     };
+    if (req.isManual()) {
+        try w.writeAll("{\"type\":\"manual\",\"url\":");
+        try json_util.writeJsonString(w, req.manual_url);
+        try w.writeAll(",\"label\":");
+        try json_util.writeJsonString(w, req.manual_label);
+        try w.writeByte('}');
+    }
     try w.writeByte(']');
 }
 
@@ -313,7 +220,7 @@ pub fn courseDepsJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, cours
     try w.print(",\"platform\":\"{s}\",\"items\":[", .{spec.platform_key});
     var all_ready = true;
     for (reqs, 0..) |r, i| {
-        const res = try checkRequirement(a, io, cfg, r);
+        const res = try checkRequirement(a, io, installed, r);
         if (!r.optional and res.status != .ready and res.status != .unknown) all_ready = false;
         if (i > 0) try w.writeByte(',');
         try w.writeAll("{\"id\":");
@@ -338,8 +245,10 @@ pub fn courseDepsJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, cours
             try json_util.writeJsonString(w, d.version);
             try w.writeByte('}');
         } else try w.writeAll("null");
+        try w.writeAll(",\"os_components\":");
+        try writeStrArray(w, if (r.tool) |t| t.os_components else &.{});
         try w.writeAll(",\"options\":");
-        try writeOptions(a, io, w, r);
+        try writeOptions(w, r);
         try w.writeAll(",\"warnings\":[");
         var wi: usize = 0;
         for (cr.warnings) |wa| {
@@ -348,12 +257,6 @@ pub fn courseDepsJson(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, cours
             wi += 1;
             try writeWarning(w, wa);
         }
-        if (r.archive() == null) for (r.install) |rec| if (rec == .archive) {
-            if (wi > 0) try w.writeByte(',');
-            wi += 1;
-            try w.print("{{\"text\":\"No download for {s}; use another option below\",\"by\":\"\",\"unsupported\":false}}", .{spec.platform_key});
-            break;
-        };
         try w.writeAll("]}");
     }
     // Warnings for entries that were dropped entirely (no usable id).
@@ -401,12 +304,6 @@ pub fn installedJson(a: Allocator, io: std.Io) ![]u8 {
     return aw.toOwnedSlice();
 }
 
-test "package commands are built from ids, never raw strings" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const a = arena.allocator();
-    try std.testing.expectEqualStrings("winget install --id GoLang.Go -e", try packageCommand(a, "winget", &.{"GoLang.Go"}));
-    try std.testing.expectEqualStrings("sudo apt install g++ make", try packageCommand(a, "apt", &.{ "g++", "make" }));
-    try std.testing.expectEqualStrings("brew install --cask blender", try packageCommand(a, "brew_cask", &.{"blender"}));
+test "host of a download url" {
     try std.testing.expectEqualStrings("github.com", hostOf("https://github.com/a/b.tar.gz"));
 }

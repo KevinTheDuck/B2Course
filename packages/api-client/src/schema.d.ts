@@ -750,7 +750,7 @@ export interface DependencyItem {
   optional: boolean;
   /** "course" and/or plugin ids. */
   needed_by: string[];
-  status: "ready" | "missing" | "too_old" | "unknown";
+  status: "ready" | "missing" | "too_old" | "unavailable" | "unknown";
   version: string;
   /** "managed" (installed by B2Course), "system", or "". */
   where: string;

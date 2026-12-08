@@ -2,6 +2,10 @@
 //! sha256, unpack into `<data>/deps/<id>-<version>/`, and record it in installed.json. Runs on a
 //! background thread; the UI polls the job for progress.
 //!
+//! Downloads go to `<data>/deps/.downloads/<sha256>.part` and resume from there (HTTP Range) after
+//! a dropped connection or a restart. When the main URL fails, the entry's byte-identical mirrors
+//! are tried in order; the sha256 is the same for all of them.
+//!
 //! Formats: .tar.gz / .tgz / .tar.xz / .zip anywhere; .dmg on macOS (mounted read-only with
 //! hdiutil, its bundles copied out, then detached: no admin rights); .AppImage on Linux (unpacked
 //! with its own --appimage-extract, so FUSE is not needed, plus `bin/<id>` pointing at AppRun).
@@ -113,9 +117,7 @@ pub fn start(gpa: Allocator, io: std.Io, dep_id: []const u8, version: []const u8
     const a = work.arena.allocator();
     work.dep_id = try a.dupe(u8, dep_id);
     work.version = try a.dupe(u8, version);
-    var bins: std.ArrayList([]const u8) = .empty;
-    for (target.bin) |b| try bins.append(a, try a.dupe(u8, b));
-    work.target = .{ .url = try a.dupe(u8, target.url), .sha256 = try a.dupe(u8, target.sha256), .size = target.size, .bin = bins.items };
+    work.target = try dupeTarget(a, target);
     var vars: std.ArrayList(runtime.EnvVar) = .empty;
     for (env) |e| try vars.append(a, .{ .name = try a.dupe(u8, e.name), .value = try a.dupe(u8, e.value) });
     work.env = vars.items;
@@ -128,6 +130,25 @@ pub fn start(gpa: Allocator, io: std.Io, dep_id: []const u8, version: []const u8
     };
     t.detach();
     return id;
+}
+
+fn dupeStrings(a: Allocator, list: []const []const u8) ![]const []const u8 {
+    const out = try a.alloc([]const u8, list.len);
+    for (list, out) |x, *o| o.* = try a.dupe(u8, x);
+    return out;
+}
+
+pub fn dupeTarget(a: Allocator, t: spec.ArchiveTarget) !spec.ArchiveTarget {
+    const renames = try a.alloc(spec.Rename, t.rename.len);
+    for (t.rename, renames) |r, *o| o.* = .{ .from = try a.dupe(u8, r.from), .to = try a.dupe(u8, r.to) };
+    return .{
+        .url = try a.dupe(u8, t.url),
+        .sha256 = try a.dupe(u8, t.sha256),
+        .size = t.size,
+        .bin = try dupeStrings(a, t.bin),
+        .mirrors = try dupeStrings(a, t.mirrors),
+        .rename = renames,
+    };
 }
 
 fn update(io: std.Io, id: u32, phase: Phase, received: ?u64, total: ?u64) void {
@@ -172,7 +193,8 @@ fn describeError(err: anyerror) []const u8 {
         error.DownloadTooLarge => "The download is larger than allowed.",
         error.HttpStatus => "The download server refused the request.",
         error.UnsupportedArchive => "Unsupported file type (use .tar.gz, .tgz, .tar.xz, .zip, .dmg or .AppImage).",
-        error.BinFolderMissing => "The archive unpacked, but its bin folder was not where the recipe says.",
+        error.BinFolderMissing => "The archive unpacked, but its bin folder was not where the catalog says.",
+        error.RenameFailed => "The archive unpacked, but a file the catalog renames was not there.",
         error.DmgNeedsMacos => "A .dmg can only be unpacked on macOS.",
         error.DmgAttachFailed => "macOS could not open the .dmg (hdiutil attach failed).",
         error.CopyFailed => "Copying the app out of the .dmg failed.",
@@ -228,6 +250,7 @@ pub fn installArchive(a: Allocator, io: std.Io, job_id: u32, dep_id: []const u8,
     try next.append(a, .{ .id = dep_id, .version = version, .dir = final_name, .bin = target.bin, .env = env });
     try runtime.saveInstalled(a, io, next.items);
     runtime.invalidate();
+    discardDownload(a, io, target);
 }
 
 pub const Unpack = enum {
@@ -237,20 +260,17 @@ pub const Unpack = enum {
     verify_only,
 };
 
-/// Downloads `target` into `work_dir`, verifies its sha256 and (with `.unpack`) unpacks it into
-/// `<work_dir>/out`, confirming every bin folder exists. Returns the out folder.
+/// Downloads `target` (resuming, trying mirrors), verifies its sha256 and (with `.unpack`) unpacks
+/// it into `<work_dir>/out`, applies the renames and confirms every bin folder exists. Returns the
+/// out folder. The verified download stays in the downloads folder until `discardDownload`, so a
+/// failed unpack does not download again.
 pub fn fetchAndUnpack(a: Allocator, io: std.Io, job_id: u32, dep_id: []const u8, target: spec.ArchiveTarget, work_dir: []const u8, mode: Unpack) ![]const u8 {
     if (!spec.isAllowedDownloadUrl(target.url)) return error.UrlNotAllowed;
     const kind = archiveKind(target.url) orelse return error.UnsupportedArchive;
     const cwd = std.Io.Dir.cwd();
 
-    // 1. download + hash
-    const archive_path = try std.fs.path.join(a, &.{ work_dir, "download" });
-    update(io, job_id, .download, 0, null);
-    const digest = try download(a, io, job_id, target.url, archive_path, target.size);
-    update(io, job_id, .verify, null, null);
-    const hex = std.fmt.bytesToHex(digest, .lower);
-    if (!std.mem.eql(u8, &hex, target.sha256)) return error.ChecksumMismatch;
+    // 1. download + verify
+    const archive_path = try fetch(a, io, job_id, target);
 
     // 2. unpack
     const out_dir = try std.fs.path.join(a, &.{ work_dir, "out" });
@@ -262,6 +282,11 @@ pub fn fetchAndUnpack(a: Allocator, io: std.Io, job_id: u32, dep_id: []const u8,
         .tar_gz, .tar_xz => try untar(a, io, archive_path, out_dir, kind),
         .dmg => try unpackDmg(a, io, archive_path, out_dir, work_dir),
         .appimage => try unpackAppImage(a, io, archive_path, out_dir, dep_id),
+    }
+    for (target.rename) |r| {
+        const from = try std.fs.path.join(a, &.{ out_dir, r.from });
+        const to = try std.fs.path.join(a, &.{ out_dir, r.to });
+        cwd.rename(from, cwd, to, io) catch return error.RenameFailed;
     }
     for (target.bin) |b| {
         const p = try std.fs.path.join(a, &.{ out_dir, b });
@@ -348,48 +373,158 @@ pub fn remove(a: Allocator, io: std.Io, dep_id: []const u8) !bool {
     return found;
 }
 
-fn download(a: Allocator, io: std.Io, job_id: u32, url: []const u8, dest: []const u8, expected_size: u64) ![32]u8 {
+/// The downloads folder, created when missing.
+fn downloadsDir(a: Allocator, io: std.Io) ![]const u8 {
+    const deps_dir = try runtime.depsDirAlloc(a);
+    const dir = try std.fs.path.join(a, &.{ deps_dir, ".downloads" });
+    try std.Io.Dir.cwd().createDirPath(io, dir);
+    return dir;
+}
+
+/// Deletes a target's verified download (and any partial one).
+pub fn discardDownload(a: Allocator, io: std.Io, target: spec.ArchiveTarget) void {
+    const dir = downloadsDir(a, io) catch return;
+    const cwd = std.Io.Dir.cwd();
+    for ([_][]const u8{ "", ".part" }) |suffix| {
+        const name = std.mem.concat(a, u8, &.{ target.sha256, suffix }) catch return;
+        const p = std.fs.path.join(a, &.{ dir, name }) catch return;
+        cwd.deleteFile(io, p) catch {};
+    }
+}
+
+/// Returns the path of the verified file, downloading it first unless an earlier attempt already
+/// finished. Tries the URL, then each mirror; a partial file is resumed, from whichever of them.
+fn fetch(a: Allocator, io: std.Io, job_id: u32, target: spec.ArchiveTarget) ![]const u8 {
+    const cwd = std.Io.Dir.cwd();
+    const dir = try downloadsDir(a, io);
+    const done = try std.fs.path.join(a, &.{ dir, target.sha256 });
+    const part = try std.mem.concat(a, u8, &.{ done, ".part" });
+    if (cwd.statFile(io, done, .{})) |_| return done else |_| {}
+
+    update(io, job_id, .download, 0, target.size);
+    var urls: std.ArrayList([]const u8) = .empty;
+    try urls.append(a, target.url);
+    try urls.appendSlice(a, target.mirrors);
+    var last_err: anyerror = error.HttpStatus;
+    for (urls.items) |url| {
+        if (!spec.isAllowedDownloadUrl(url)) continue;
+        // A resumed file that turns out wrong is started over once from the same server.
+        for (0..2) |_| {
+            const got = downloadResumable(a, io, job_id, url, part, target.size) catch |err| switch (err) {
+                error.OutOfMemory, error.Canceled => return err,
+                else => {
+                    last_err = err;
+                    break;
+                },
+            };
+            update(io, job_id, .verify, null, null);
+            const hex = std.fmt.bytesToHex(got.digest, .lower);
+            if (std.mem.eql(u8, &hex, target.sha256)) {
+                try cwd.rename(part, cwd, done, io);
+                return done;
+            }
+            cwd.deleteFile(io, part) catch {};
+            last_err = error.ChecksumMismatch;
+            if (!got.resumed) break;
+        }
+    }
+    return last_err;
+}
+
+const Downloaded = struct { digest: [32]u8, resumed: bool };
+
+/// Hashes the first `len` bytes of `path` into `hasher`.
+fn hashPrefix(io: std.Io, path: []const u8, len: u64, hasher: *std.crypto.hash.sha2.Sha256) !void {
+    var file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
+    var buf: [64 * 1024]u8 = undefined;
+    var r = file.reader(io, &buf);
+    var left = len;
+    while (left > 0) {
+        const chunk = try r.interface.take(@intCast(@min(left, buf.len)));
+        hasher.update(chunk);
+        left -= chunk.len;
+    }
+}
+
+/// Downloads `url` into `part`, continuing from the bytes already there when the server allows it.
+fn downloadResumable(a: Allocator, io: std.Io, job_id: u32, url: []const u8, part: []const u8, expected_size: u64) !Downloaded {
+    const cwd = std.Io.Dir.cwd();
+    const Sha256 = std.crypto.hash.sha2.Sha256;
+    var have: u64 = if (cwd.statFile(io, part, .{})) |st| st.size else |_| 0;
+    if (expected_size > 0 and have > expected_size) have = 0;
+    var hasher = Sha256.init(.{});
+    if (have > 0) hashPrefix(io, part, have, &hasher) catch {
+        have = 0;
+        hasher = Sha256.init(.{});
+    };
+    if (have > 0 and have == expected_size) return .{ .digest = hasher.finalResult(), .resumed = true };
+
     var client: std.http.Client = .{ .allocator = a, .io = io };
     defer client.deinit();
-
     const uri = try std.Uri.parse(url);
+    var range_buf: [48]u8 = undefined;
+    const range: []const std.http.Header = if (have > 0)
+        &.{.{ .name = "Range", .value = try std.fmt.bufPrint(&range_buf, "bytes={d}-", .{have}) }}
+    else
+        &.{};
     var req = try client.request(.GET, uri, .{
         .redirect_behavior = @fromBackingInt(@intCast(8)),
         .headers = .{ .accept_encoding = .{ .override = "identity" }, .user_agent = .{ .override = "B2Course" } },
+        .extra_headers = range,
     });
     defer req.deinit();
     try req.sendBodiless();
     var redirect_buf: [8 * 1024]u8 = undefined;
     var response = try req.receiveHead(&redirect_buf);
-    if (response.head.status != .ok) return error.HttpStatus;
-    const total: u64 = response.head.content_length orelse expected_size;
+    switch (response.head.status) {
+        .ok => if (have > 0) {
+            // The server sends the whole file: start over.
+            have = 0;
+            hasher = Sha256.init(.{});
+        },
+        .partial_content => {
+            if (have == 0) return error.HttpStatus;
+            var it = response.head.iterateHeaders();
+            var start_ok = false;
+            while (it.next()) |h| if (std.ascii.eqlIgnoreCase(h.name, "content-range")) {
+                var want_buf: [48]u8 = undefined;
+                const want = try std.fmt.bufPrint(&want_buf, "bytes {d}-", .{have});
+                start_ok = std.mem.startsWith(u8, h.value, want);
+            };
+            if (!start_ok) return error.HttpStatus;
+        },
+        // Already complete (the size was not known).
+        .range_not_satisfiable => if (have > 0) return .{ .digest = hasher.finalResult(), .resumed = true } else return error.HttpStatus,
+        else => return error.HttpStatus,
+    }
+    const total: u64 = if (response.head.content_length) |n| have + n else expected_size;
     if (total > max_download_bytes) return error.DownloadTooLarge;
-    update(io, job_id, .download, 0, total);
+    update(io, job_id, .download, have, total);
 
-    var file = try std.Io.Dir.cwd().createFile(io, dest, .{});
+    var file = try cwd.createFile(io, part, .{ .truncate = have == 0 });
     defer file.close(io);
-    var hasher = std.crypto.hash.sha2.Sha256.init(.{});
     var transfer_buf: [64]u8 = undefined;
     const body = response.reader(&transfer_buf);
     var chunk: [64 * 1024]u8 = undefined;
-    var received: u64 = 0;
-    var last_report: u64 = 0;
+    var received: u64 = have;
+    var last_report: u64 = have;
     while (true) {
         const n = body.readSliceShort(&chunk) catch |err| switch (err) {
             error.ReadFailed => return response.bodyErr() orelse error.ReadFailed,
         };
         if (n == 0) break;
-        received += n;
-        if (received > max_download_bytes) return error.DownloadTooLarge;
+        if (received + n > max_download_bytes) return error.DownloadTooLarge;
         hasher.update(chunk[0..n]);
-        try file.writeStreamingAll(io, chunk[0..n]);
+        try file.writePositionalAll(io, chunk[0..n], received);
+        received += n;
         if (received - last_report >= 256 * 1024) {
             update(io, job_id, .download, received, null);
             last_report = received;
         }
     }
     update(io, job_id, .download, received, null);
-    return hasher.finalResult();
+    return .{ .digest = hasher.finalResult(), .resumed = have > 0 };
 }
 
 fn untar(a: Allocator, io: std.Io, archive_path: []const u8, out_dir: []const u8, kind: ArchiveKind) !void {

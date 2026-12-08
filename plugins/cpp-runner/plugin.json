@@ -17,45 +17,7 @@
     "timeout_ms": 60000
   },
   "requires": [
-    {
-      "id": "cxx",
-      "label": "C++ compiler (g++ or clang++)",
-      "description": "Compiles the C++ labs. C++23 needs GCC 14+ or Clang 18+; the Environment check below reports the exact version.",
-      "check": [
-        {
-          "command": [
-            "g++",
-            "--version"
-          ]
-        },
-        {
-          "command": [
-            "clang++",
-            "--version"
-          ]
-        }
-      ],
-      "install": [
-        {
-          "type": "package",
-          "winget": "BrechtSanders.WinLibs.POSIX.UCRT",
-          "brew": "gcc",
-          "apt": [
-            "g++",
-            "make"
-          ],
-          "dnf": "gcc-c++",
-          "pacman": "gcc",
-          "zypper": "gcc-c++",
-          "apk": "g++"
-        },
-        {
-          "type": "manual",
-          "url": "https://gcc.gnu.org/install/binaries.html",
-          "label": "Compiler downloads"
-        }
-      ]
-    }
+    "cxx"
   ],
   "runner": {
     "language": "cpp",

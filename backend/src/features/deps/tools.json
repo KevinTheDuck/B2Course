@@ -7,44 +7,68 @@
       "label": "Python 3.12",
       "description": "Runs Python code and plugin backends.",
       "source": "https://github.com/astral-sh/python-build-standalone/releases/tag/20261201",
-      "check": { "command": ["python", "--version"], "version_after": "Python" },
-      "min_os": { "windows": "10", "macos": "10.13", "linux": "glibc 2.17" },
+      "check": {
+        "command": [
+          "python",
+          "--version"
+        ],
+        "version_after": "Python"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "10.13",
+        "linux": "glibc 2.17"
+      },
       "files": {
         "linux-x86_64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-unknown-linux-gnu-install_only.tar.gz",
           "sha256": "ed82eead6b80ced86c75b6c7ecaa204e2dc4cb5b780eea0475f68414595afe55",
           "size": 68214832,
-          "bin": ["python/bin"]
+          "bin": [
+            "python/bin"
+          ]
         },
         "linux-arm64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-unknown-linux-gnu-install_only.tar.gz",
           "sha256": "e1ce94941e27f99e4cdbabdfe5e82d05a35b76afbae977b8531d4afcd35b2566",
           "size": 53297029,
-          "bin": ["python/bin"]
+          "bin": [
+            "python/bin"
+          ]
         },
         "windows-x86_64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-pc-windows-msvc-install_only.tar.gz",
           "sha256": "67d952ecde2c1e0b8d1ccc2912944e44399a7b6d67e5d23184d63c8ae6e8f4fa",
           "size": 47528372,
-          "bin": ["python", "python/Scripts"]
+          "bin": [
+            "python",
+            "python/Scripts"
+          ]
         },
         "windows-arm64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-pc-windows-msvc-install_only.tar.gz",
           "sha256": "7ffb7d79b434bfab843c3b7cdc4a9d23a723717735c21503dc3c3bae07a2dc99",
           "size": 44863830,
-          "bin": ["python", "python/Scripts"]
+          "bin": [
+            "python",
+            "python/Scripts"
+          ]
         },
         "macos-x86_64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-x86_64-apple-darwin-install_only.tar.gz",
           "sha256": "5f511089f588c511ed3c26bbbc1de5047dcbead229d2a715160f4dd159c0180e",
           "size": 25125251,
-          "bin": ["python/bin"]
+          "bin": [
+            "python/bin"
+          ]
         },
         "macos-arm64": {
           "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261201/cpython-3.12.16%2B20261201-aarch64-apple-darwin-install_only.tar.gz",
           "sha256": "0e261d16dc690890b864c7e4895dd353b2b90d53177822ad3c16c5949e1417c2",
           "size": 25406868,
-          "bin": ["python/bin"]
+          "bin": [
+            "python/bin"
+          ]
         }
       }
     },
@@ -54,44 +78,415 @@
       "label": "uv",
       "description": "Installs Python packages for a course.",
       "source": "https://github.com/astral-sh/uv/releases/tag/0.13.13",
-      "check": { "command": ["uv", "--version"], "version_after": "uv" },
-      "min_os": { "windows": "10", "macos": "10.12", "linux": "glibc 2.17" },
+      "check": {
+        "command": [
+          "uv",
+          "--version"
+        ],
+        "version_after": "uv"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "10.12",
+        "linux": "glibc 2.17"
+      },
       "files": {
         "linux-x86_64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-unknown-linux-gnu.tar.gz",
           "sha256": "f5721ccf97321af0b405ca7d615a830a332848e3dfb293bcd93e95c829ab37a9",
           "size": 17316400,
-          "bin": ["uv-x86_64-unknown-linux-gnu"]
+          "bin": [
+            "uv-x86_64-unknown-linux-gnu"
+          ]
         },
         "linux-arm64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-unknown-linux-gnu.tar.gz",
           "sha256": "0fde2c32458c8679c6abfd391a99a3c313527d777859ac2331aa9882bff0aa9e",
           "size": 16264870,
-          "bin": ["uv-aarch64-unknown-linux-gnu"]
+          "bin": [
+            "uv-aarch64-unknown-linux-gnu"
+          ]
         },
         "windows-x86_64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-pc-windows-msvc.zip",
           "sha256": "b656d0fee47bfac6d2656743c74131b248aaadcfa7359fa0b0c05b07d8ed576a",
           "size": 15732878,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "windows-arm64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-pc-windows-msvc.zip",
           "sha256": "c01879cbb34ff21add63abe9a3ff44ce164eebf630b559b9a0fc3776604a86b9",
           "size": 15906291,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "macos-x86_64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-x86_64-apple-darwin.tar.gz",
           "sha256": "3d03adbdd9f943190a6cc21042396d084f5389a2f2fdeea947616ed8f39d90f5",
           "size": 17690728,
-          "bin": ["uv-x86_64-apple-darwin"]
+          "bin": [
+            "uv-x86_64-apple-darwin"
+          ]
         },
         "macos-arm64": {
           "url": "https://github.com/astral-sh/uv/releases/download/0.13.13/uv-aarch64-apple-darwin.tar.gz",
           "sha256": "9e859ab62a9ad9a37ad8f33bb6982fd1529f1d6cd166355b77eb30fec703a5e5",
           "size": 14775736,
-          "bin": ["uv-aarch64-apple-darwin"]
+          "bin": [
+            "uv-aarch64-apple-darwin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "node",
+      "version": "26.14.0",
+      "label": "Node.js 26 LTS",
+      "description": "Runs JavaScript outside the browser, with npm.",
+      "source": "https://nodejs.org/dist/v26.14.0/",
+      "check": {
+        "command": [
+          "node",
+          "--version"
+        ],
+        "version_after": "v"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "13.5",
+        "linux": "glibc 2.28"
+      },
+      "files": {
+        "linux-x86_64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-x64.tar.xz",
+          "sha256": "9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1",
+          "size": 34762392,
+          "bin": [
+            "node-v26.14.0-linux-x64/bin"
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-linux-arm64.tar.xz",
+          "sha256": "99064162db575e6a4cf77a6c34ea278b41d535808078766ec6ebd833915e872b",
+          "size": 33346980,
+          "bin": [
+            "node-v26.14.0-linux-arm64/bin"
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-x64.zip",
+          "sha256": "3a86e25cddbf8d669289f91130c59ba6b0d4a0f4726a5a1d85f26ea50806920c",
+          "size": 41097160,
+          "bin": [
+            "node-v26.14.0-win-x64"
+          ]
+        },
+        "windows-arm64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-win-arm64.zip",
+          "sha256": "0ac064b041fe012ca8f95ee97f021f1d9538bb01b891d069a26a1874d1a17c20",
+          "size": 36824372,
+          "bin": [
+            "node-v26.14.0-win-arm64"
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-x64.tar.gz",
+          "sha256": "beb83702da2b17cef03a9b714ece776ccdc4cc424c21d6403e4f5d12d9a74ce8",
+          "size": 59814130,
+          "bin": [
+            "node-v26.14.0-darwin-x64/bin"
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://nodejs.org/dist/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz",
+          "sha256": "1c65aaa7d4f1a86e3448f09c536ea45f6e23e2ef472390eee080e9a8deb9a1fe",
+          "size": 58318372,
+          "bin": [
+            "node-v26.14.0-darwin-arm64/bin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "go",
+      "version": "1.27.4",
+      "label": "Go 1.27",
+      "description": "Compiles and tests Go programs.",
+      "source": "https://go.dev/dl/",
+      "check": {
+        "command": [
+          "go",
+          "version"
+        ],
+        "version_after": "go"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "12.0",
+        "linux": "kernel 3.2"
+      },
+      "files": {
+        "linux-x86_64": {
+          "url": "https://go.dev/dl/go1.27.4.linux-amd64.tar.gz",
+          "sha256": "7226736c2339719cda28fbf3a54d71aa63bcefe376e98cef00034268dab24840",
+          "size": 70680823,
+          "bin": [
+            "go/bin"
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://go.dev/dl/go1.27.4.linux-arm64.tar.gz",
+          "sha256": "3392582988a273a87ab5043ee1b2c9c17a2c3c00580bf9326c47a2e0aaaeac92",
+          "size": 67129258,
+          "bin": [
+            "go/bin"
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://go.dev/dl/go1.27.4.windows-amd64.zip",
+          "sha256": "178ab98950ac69ab25069307dc6ade79f3816e414cce95b4da166a115cde1e7e",
+          "size": 79077744,
+          "bin": [
+            "go/bin"
+          ]
+        },
+        "windows-arm64": {
+          "url": "https://go.dev/dl/go1.27.4.windows-arm64.zip",
+          "sha256": "9e7a72565792b8ab370b37ac9ac109799237abacb39ff2f541c438b963c0cc64",
+          "size": 75172694,
+          "bin": [
+            "go/bin"
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://go.dev/dl/go1.27.4.darwin-amd64.tar.gz",
+          "sha256": "2b799377704ef12db39bd254995d5c348c9cc8d86562ca817724390e56c38f43",
+          "size": 71756705,
+          "bin": [
+            "go/bin"
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://go.dev/dl/go1.27.4.darwin-arm64.tar.gz",
+          "sha256": "91a44a2b8a716600ad94a4f143e156116620db8828086a6e3602291be9bd0bb4",
+          "size": 68231011,
+          "bin": [
+            "go/bin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cxx",
+      "version": "2026.12",
+      "label": "C++ compiler",
+      "description": "Compiles C++23, including import std. GCC 15 on Windows and Linux, Clang 21 on macOS.",
+      "source": "WinLibs GCC (Windows), xPack GCC (Linux), xPack Clang (macOS)",
+      "check": [
+        {
+          "command": [
+            "g++",
+            "--version"
+          ]
+        },
+        {
+          "command": [
+            "clang++",
+            "--version"
+          ],
+          "version_after": "clang version"
+        }
+      ],
+      "min_os": {
+        "windows": "10",
+        "macos": "11.0",
+        "linux": "glibc 2.27"
+      },
+      "os_components": {
+        "macos": [
+          "command-line-tools"
+        ]
+      },
+      "files": {
+        "windows-x86_64": {
+          "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/15.3.0posix-14.0.0-ucrt-r1/winlibs-x86_64-posix-seh-gcc-15.3.0-mingw-w64ucrt-14.0.0-r1.zip",
+          "sha256": "ae31de2d5c1da830422b2b65384e3ad17f59c4daa8f11d9234e67090c32734e2",
+          "size": 267618143,
+          "bin": [
+            "mingw64/bin"
+          ]
+        },
+        "linux-x86_64": {
+          "url": "https://github.com/xpack-dev-tools/gcc-xpack/releases/download/v15.2.0-1/xpack-gcc-15.2.0-1-linux-x64.tar.gz",
+          "sha256": "f6dcc3815299a23b2b4372223c4ca5f1b5a0543ed097d57eb67e0753b7c484e0",
+          "size": 172164154,
+          "bin": [
+            "xpack-gcc-15.2.0-1/bin"
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://github.com/xpack-dev-tools/gcc-xpack/releases/download/v15.2.0-1/xpack-gcc-15.2.0-1-linux-arm64.tar.gz",
+          "sha256": "8d6e78782994ffdfdabbc8f485bc98d817d17b1f9c12e4163c7d6c50d4a16912",
+          "size": 146924577,
+          "bin": [
+            "xpack-gcc-15.2.0-1/bin"
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://github.com/xpack-dev-tools/clang-xpack/releases/download/v21.1.8-1/xpack-clang-21.1.8-1-darwin-arm64.tar.gz",
+          "sha256": "562270fc3029fbec56cadde80223efe2ea33e9fde46954582447afb4832310ea",
+          "size": 112092178,
+          "bin": [
+            "xpack-clang-21.1.8-1/bin"
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/xpack-dev-tools/clang-xpack/releases/download/v21.1.8-1/xpack-clang-21.1.8-1-darwin-x64.tar.gz",
+          "sha256": "eab22258684105f5c32bb29772e2b17bc2ec4eac49b3c4d1775e45b3d1baf385",
+          "size": 118151809,
+          "bin": [
+            "xpack-clang-21.1.8-1/bin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "cmake",
+      "version": "4.5.1",
+      "label": "CMake 4.5",
+      "description": "Configures C and C++ builds.",
+      "source": "https://github.com/Kitware/CMake/releases/tag/v4.5.1",
+      "check": {
+        "command": [
+          "cmake",
+          "--version"
+        ],
+        "version_after": "cmake version"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "10.13",
+        "linux": "glibc 2.17"
+      },
+      "files": {
+        "linux-x86_64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-x86_64.tar.gz",
+          "sha256": "83b71181fb62b4fe8f26067a9321448572e7a43bd04ff6c7f54a24c33698f16d",
+          "size": 67009694,
+          "bin": [
+            "cmake-4.5.1-linux-x86_64/bin"
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-linux-aarch64.tar.gz",
+          "sha256": "3bec208f11ed96c173032eeaf97937c54dd246acefee22acd7794a6b4e70d536",
+          "size": 53729621,
+          "bin": [
+            "cmake-4.5.1-linux-aarch64/bin"
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip",
+          "sha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c",
+          "size": 56581138,
+          "bin": [
+            "cmake-4.5.1-windows-x86_64/bin"
+          ]
+        },
+        "windows-arm64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-arm64.zip",
+          "sha256": "6782f11382941bb85c406eb3bd32a702222d8956535ae9cec5ee77395be2cc78",
+          "size": 54265031,
+          "bin": [
+            "cmake-4.5.1-windows-arm64/bin"
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+          "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+          "size": 92792874,
+          "bin": [
+            "cmake-4.5.1-macos-universal/CMake.app/Contents/bin"
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-macos-universal.tar.gz",
+          "sha256": "e1fb288543e4eb2a410e385ecebc64323bda51f0205782f2b094ccd5d572ca2d",
+          "size": 92792874,
+          "bin": [
+            "cmake-4.5.1-macos-universal/CMake.app/Contents/bin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ninja",
+      "version": "1.13.2",
+      "label": "Ninja",
+      "description": "Runs the builds CMake configures.",
+      "source": "https://github.com/ninja-build/ninja/releases/tag/v1.13.2",
+      "check": {
+        "command": [
+          "ninja",
+          "--version"
+        ]
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "10.15",
+        "linux": "glibc 2.17"
+      },
+      "files": {
+        "linux-x86_64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux.zip",
+          "sha256": "5749cbc4e668273514150a80e387a957f933c6ed3f5f11e03fb30955e2bbead6",
+          "size": 134040,
+          "bin": [
+            "."
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-linux-aarch64.zip",
+          "sha256": "fd2cacc8050a7f12a16a2e48f9e06fca5c14fc4c2bee2babb67b58be17a607fc",
+          "size": 126256,
+          "bin": [
+            "."
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-win.zip",
+          "sha256": "07fc8261b42b20e71d1720b39068c2e14ffcee6396b76fb7a795fb460b78dc65",
+          "size": 291570,
+          "bin": [
+            "."
+          ]
+        },
+        "windows-arm64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-winarm64.zip",
+          "sha256": "e52f0bdef9dfb1003229dbd6508a508c4073fd017247002adc66e5e806cb0391",
+          "size": 270354,
+          "bin": [
+            "."
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+          "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+          "size": 314051,
+          "bin": [
+            "."
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://github.com/ninja-build/ninja/releases/download/v1.13.2/ninja-mac.zip",
+          "sha256": "c99048673aa765960a99cf10c6ddb9f1fad506099ff0a0e137ad8960a88f321b",
+          "size": 314051,
+          "bin": [
+            "."
+          ]
         }
       }
     },
@@ -101,44 +496,66 @@
       "label": "FFmpeg",
       "description": "Converts and edits audio and video.",
       "source": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/tag/v7.1.4-3",
-      "check": { "command": ["ffmpeg", "-version"], "version_after": "ffmpeg version" },
-      "min_os": { "windows": "10", "macos": "12.0", "linux": "glibc 2.28" },
+      "check": {
+        "command": [
+          "ffmpeg",
+          "-version"
+        ],
+        "version_after": "ffmpeg version"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "12.0",
+        "linux": "glibc 2.28"
+      },
       "files": {
         "linux-x86_64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linux64-gpl.tar.xz",
           "sha256": "cab9ff40a47e4232d231e4eb7e4e85fabfeec56c6905266bc94291fc0881f83f",
           "size": 58599712,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "linux-arm64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_linuxarm64-gpl.tar.xz",
           "sha256": "77e4b5d044ab73e1f26c9aadaa5d6014d1782500bf2c29afb3ab81f5bea98b1f",
           "size": 51640084,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "windows-x86_64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_win64-clang-gpl.zip",
           "sha256": "113adeb702683c38be40a65d859f8ef7ffb07bae9df16dfb6c3df5ac3d95ef3c",
           "size": 60257737,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "windows-arm64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_winarm64-clang-gpl.zip",
           "sha256": "fcab60b6892ffa10c09a87570e53b88d8eda2344d58bf32e89ee8b2c2ababbf1",
           "size": 46642620,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "macos-x86_64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_mac64-gpl.tar.xz",
           "sha256": "943f78e94d2760d3925fc0d9cc15f8329b11dbcdae7b0fd0d225b64e5a1aae29",
           "size": 36614016,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         },
         "macos-arm64": {
           "url": "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v7.1.4-3/jellyfin-ffmpeg_7.1.4-3_portable_macarm64-gpl.tar.xz",
           "sha256": "99d689816a41075574928a0b3059101fd454fc58f465c99105a73b5c415ac86d",
           "size": 31063636,
-          "bin": ["."]
+          "bin": [
+            "."
+          ]
         }
       }
     },
@@ -148,101 +565,261 @@
       "label": "Blender 4.5 LTS",
       "description": "3D modelling, animation and rendering.",
       "source": "https://download.blender.org/release/Blender4.5/",
-      "check": { "command": ["blender", "--version"], "version_after": "Blender" },
-      "min_os": { "windows": "10", "macos": "11.2", "linux": "glibc 2.28" },
+      "check": {
+        "command": [
+          "blender",
+          "--version"
+        ],
+        "version_after": "Blender"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "11.2",
+        "linux": "glibc 2.28"
+      },
       "files": {
         "linux-x86_64": {
           "url": "https://download.blender.org/release/Blender4.5/blender-4.5.17-linux-x64.tar.xz",
           "sha256": "b7d09d1aa7c346fed1e56390e815dbf1589d47324734fbad9e2007fe75ca0b8d",
           "size": 377826816,
-          "bin": ["blender-4.5.17-linux-x64"]
+          "bin": [
+            "blender-4.5.17-linux-x64"
+          ]
         },
         "windows-x86_64": {
           "url": "https://download.blender.org/release/Blender4.5/blender-4.5.17-windows-x64.zip",
           "sha256": "282b9bfc14065d6341c0d70d83992f80bde09d99e0099bff260c94bbec93803d",
           "size": 398351060,
-          "bin": ["blender-4.5.17-windows-x64"]
+          "bin": [
+            "blender-4.5.17-windows-x64"
+          ]
         },
         "windows-arm64": {
           "url": "https://download.blender.org/release/Blender4.5/blender-4.5.17-windows-arm64.zip",
           "sha256": "300c2e1e4fb5c2bb8eefcc843169690e2787bd9495b38589d780bc37b5de7b72",
           "size": 254464023,
-          "bin": ["blender-4.5.17-windows-arm64"]
+          "bin": [
+            "blender-4.5.17-windows-arm64"
+          ]
         },
         "macos-x86_64": {
           "url": "https://download.blender.org/release/Blender4.5/blender-4.5.17-macos-x64.dmg",
           "sha256": "52aacbe2adcde47d49634e48ae8097eab740a5522fb2c5ab76721753cb92cbba",
           "size": 339778015,
-          "bin": ["Blender.app/Contents/MacOS"]
+          "bin": [
+            "Blender.app/Contents/MacOS"
+          ]
         },
         "macos-arm64": {
           "url": "https://download.blender.org/release/Blender4.5/blender-4.5.17-macos-arm64.dmg",
           "sha256": "42e93c32d8c7a2eff057139de332fbab029ba21d08163b14269e7c342163e406",
           "size": 311552366,
-          "bin": ["Blender.app/Contents/MacOS"]
+          "bin": [
+            "Blender.app/Contents/MacOS"
+          ]
         }
       }
     },
     {
-      "id": "cxx",
-      "version": "15",
-      "label": "C++ compiler",
-      "description": "Compiles C++23, including import std. GCC on Windows and Linux, Clang on macOS.",
-      "source": "WinLibs GCC (Windows), xPack GCC (Linux), LLVM (macOS)",
-      "check": [
-        { "command": ["g++", "--version"] },
-        { "command": ["clang++", "--version"], "version_after": "clang version" }
-      ],
-      "min_os": { "windows": "10", "macos": "11.0", "linux": "glibc 2.27" },
-      "os_components": { "macos": ["command-line-tools"] },
+      "id": "godot",
+      "version": "4.7.2",
+      "label": "Godot 4.7",
+      "description": "Game engine and editor.",
+      "source": "https://github.com/godotengine/godot/releases/tag/4.7.2-stable",
+      "check": {
+        "command": [
+          "godot",
+          "--headless",
+          "--version"
+        ]
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "10.13",
+        "linux": "glibc 2.28"
+      },
       "files": {
-        "windows-x86_64": {
-          "url": "https://github.com/brechtsanders/winlibs_mingw/releases/download/15.3.0posix-14.0.0-ucrt-r1/winlibs-x86_64-posix-seh-gcc-15.3.0-mingw-w64ucrt-14.0.0-r1.zip",
-          "sha256": "ae31de2d5c1da830422b2b65384e3ad17f59c4daa8f11d9234e67090c32734e2",
-          "size": 267618143,
-          "bin": ["mingw64/bin"]
-        },
         "linux-x86_64": {
-          "url": "https://github.com/xpack-dev-tools/gcc-xpack/releases/download/v15.2.0-1/xpack-gcc-15.2.0-1-linux-x64.tar.gz",
-          "sha256": "f6dcc3815299a23b2b4372223c4ca5f1b5a0543ed097d57eb67e0753b7c484e0",
-          "size": 172164154,
-          "bin": ["xpack-gcc-15.2.0-1/bin"]
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip",
+          "sha256": "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4",
+          "size": 77860424,
+          "bin": [
+            "."
+          ],
+          "rename": {
+            "Godot_v4.7.2-stable_linux.x86_64": "godot"
+          }
         },
         "linux-arm64": {
-          "url": "https://github.com/xpack-dev-tools/gcc-xpack/releases/download/v15.2.0-1/xpack-gcc-15.2.0-1-linux-arm64.tar.gz",
-          "sha256": "8d6e78782994ffdfdabbc8f485bc98d817d17b1f9c12e4163c7d6c50d4a16912",
-          "size": 146924577,
-          "bin": ["xpack-gcc-15.2.0-1/bin"]
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.arm64.zip",
+          "sha256": "5dd0d86405cf7e8adf79fb6377b38ba682a2846cb378ffe5364f38c01ad29b9d",
+          "size": 77008699,
+          "bin": [
+            "."
+          ],
+          "rename": {
+            "Godot_v4.7.2-stable_linux.arm64": "godot"
+          }
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_win64.exe.zip",
+          "sha256": "731980f9608d61333e5baf54a2ef17210acc7a538446c0cb9969f002aca1e953",
+          "size": 86013866,
+          "bin": [
+            "."
+          ],
+          "rename": {
+            "Godot_v4.7.2-stable_win64_console.exe": "godot.exe"
+          }
+        },
+        "windows-arm64": {
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_windows_arm64.exe.zip",
+          "sha256": "2d206e0b1d2366eb3508971c670c52333dcd7218b818102d77ca7ceaa86892ba",
+          "size": 84263370,
+          "bin": [
+            "."
+          ],
+          "rename": {
+            "Godot_v4.7.2-stable_windows_arm64_console.exe": "godot.exe"
+          }
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip",
+          "sha256": "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e",
+          "size": 170622178,
+          "bin": [
+            "Godot.app/Contents/MacOS"
+          ]
         },
         "macos-arm64": {
-          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-22.1.8/LLVM-22.1.8-macOS-ARM64.tar.xz",
-          "sha256": "f260f4f7c0d430828a81ae8a3826a1d63fc0963ec2459489308cc23b1f7eab4f",
-          "size": 1479903744,
-          "bin": ["LLVM-22.1.8-macOS-ARM64/bin"]
+          "url": "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_macos.universal.zip",
+          "sha256": "c58a24e31d720be9d62f60cb5627c4e695fb72f21b0cfe1bc9ccaa9a3b3ba63e",
+          "size": 170622178,
+          "bin": [
+            "Godot.app/Contents/MacOS"
+          ]
         }
       }
     },
     {
-      "id": "clang",
-      "version": "21.1.8",
-      "label": "Clang (xPack)",
-      "description": "Proof only: a smaller Clang build to compare with LLVM's own release on macOS.",
-      "source": "https://github.com/xpack-dev-tools/clang-xpack/releases/tag/v21.1.8-1",
-      "check": { "command": ["clang++", "--version"], "version_after": "clang version" },
-      "min_os": { "macos": "11.0", "linux": "glibc 2.27" },
-      "os_components": { "macos": ["command-line-tools"] },
+      "id": "pandoc",
+      "version": "3.14",
+      "label": "Pandoc",
+      "description": "Converts documents between formats.",
+      "source": "https://github.com/jgm/pandoc/releases/tag/3.14",
+      "check": {
+        "command": [
+          "pandoc",
+          "--version"
+        ],
+        "version_after": "pandoc"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "11.0",
+        "linux": "kernel 3.2"
+      },
       "files": {
-        "macos-arm64": {
-          "url": "https://github.com/xpack-dev-tools/clang-xpack/releases/download/v21.1.8-1/xpack-clang-21.1.8-1-darwin-arm64.tar.gz",
-          "sha256": "562270fc3029fbec56cadde80223efe2ea33e9fde46954582447afb4832310ea",
-          "size": 112092178,
-          "bin": ["xpack-clang-21.1.8-1/bin"]
+        "linux-x86_64": {
+          "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-amd64.tar.gz",
+          "sha256": "c5f4720cdefb3f7bdc5d07202ef579feef0d1370773c873804dd8fdaa8c4f1b8",
+          "size": 36635549,
+          "bin": [
+            "pandoc-3.14/bin"
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-linux-arm64.tar.gz",
+          "sha256": "c692f3d78a415741bbbac4cdbbbe26fa7edca1f43d2301b982fbf4009cc8cf7f",
+          "size": 39208196,
+          "bin": [
+            "pandoc-3.14/bin"
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-windows-x86_64.zip",
+          "sha256": "0144b96e8c7b023fd382ec5ef5bdc475e873f1019d6fa72502492df2c9a94a3b",
+          "size": 43614099,
+          "bin": [
+            "pandoc-3.14"
+          ]
         },
         "macos-x86_64": {
-          "url": "https://github.com/xpack-dev-tools/clang-xpack/releases/download/v21.1.8-1/xpack-clang-21.1.8-1-darwin-x64.tar.gz",
-          "sha256": "eab22258684105f5c32bb29772e2b17bc2ec4eac49b3c4d1775e45b3d1baf385",
-          "size": 118151809,
-          "bin": ["xpack-clang-21.1.8-1/bin"]
+          "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-x86_64-macOS.zip",
+          "sha256": "891708579061e7b1c1a6ce0df30ebb3cb2b6d0ca045ed3c8554ab830c1e0c270",
+          "size": 27490795,
+          "bin": [
+            "pandoc-3.14-x86_64/bin"
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://github.com/jgm/pandoc/releases/download/3.14/pandoc-3.14-arm64-macOS.zip",
+          "sha256": "58d6593884fec9d4424b641b92503c316d9c36decb2891ff8d73ae74dd3b6304",
+          "size": 43712865,
+          "bin": [
+            "pandoc-3.14-arm64/bin"
+          ]
+        }
+      }
+    },
+    {
+      "id": "tectonic",
+      "version": "0.17.0",
+      "label": "Tectonic (LaTeX)",
+      "description": "Typesets LaTeX documents. Downloads the LaTeX packages a document uses the first time it needs them.",
+      "source": "https://github.com/tectonic-typesetting/tectonic/releases/tag/tectonic%400.17.0",
+      "check": {
+        "command": [
+          "tectonic",
+          "--version"
+        ],
+        "version_after": "Tectonic"
+      },
+      "min_os": {
+        "windows": "10",
+        "macos": "11.0",
+        "linux": "kernel 3.2"
+      },
+      "files": {
+        "linux-x86_64": {
+          "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-unknown-linux-musl.tar.gz",
+          "sha256": "8533d07f9ccbd7a65824b9e0459041bca34af1eb33daba48f59215593753a3b7",
+          "size": 10151914,
+          "bin": [
+            "."
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-aarch64-unknown-linux-musl.tar.gz",
+          "sha256": "b10954a95404f3ab2328d2fa59a5ebab8e657f893fab096f98be8db7c0c979b8",
+          "size": 9926834,
+          "bin": [
+            "."
+          ]
+        },
+        "windows-x86_64": {
+          "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-pc-windows-msvc.zip",
+          "sha256": "f61ce51f0b0ade1015b7de7ef368541c5424e9756ecbd0d7af97d6d48030845f",
+          "size": 21060223,
+          "bin": [
+            "."
+          ]
+        },
+        "macos-x86_64": {
+          "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-x86_64-apple-darwin.tar.gz",
+          "sha256": "7c90ef5b6ddb1eb1937e4337add5237b79338e4b9676459fa91187d24d6cdf80",
+          "size": 21790177,
+          "bin": [
+            "."
+          ]
+        },
+        "macos-arm64": {
+          "url": "https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.17.0/tectonic-0.17.0-aarch64-apple-darwin.tar.gz",
+          "sha256": "a3f1cac7c5678f01661a92212f58480ae3b0634115d880dbc59e2953ded45667",
+          "size": 21704674,
+          "bin": [
+            "."
+          ]
         }
       }
     }

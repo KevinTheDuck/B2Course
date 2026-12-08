@@ -9,6 +9,7 @@ const manifest_mod = @import("../plugins/manifest.zig");
 const plugin_registry = @import("../plugins/registry.zig");
 const plugin_rpc = @import("../plugins/rpc_client.zig");
 const deps_spec = @import("../deps/spec.zig");
+const deps_catalog = @import("../deps/catalog.zig");
 
 pub const GUIDE =
     \\# B2Course plugins — what they are for
@@ -368,6 +369,12 @@ fn checkRequires(
         return;
     };
     for (arr, 0..) |item, i| {
+        if (item == .string) {
+            // A catalog tool id, optionally "id@version".
+            if (deps_catalog.parseRef(item.string) == null)
+                try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires[{d}]: \"{s}\" is not a tool id like \"cxx\" or \"blender@4.5\"", .{ i, item.string }));
+            continue;
+        }
         const id = json_util.getObjString(item, "id") orelse "";
         if (!deps_spec.isSafeDepId(id)) {
             try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires[{d}]: \"id\" must be lowercase letters, digits, - _ . + (got \"{s}\")", .{ i, id }));
