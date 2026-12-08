@@ -1,0 +1,72 @@
+name: Catalog
+
+# Publishing check of every catalog entry for every platform, without running anything: download
+# each platform's file, verify its sha256, unpack it, confirm the bin folder exists, and read the
+# program's header (OS and architecture). Weekly too, to notice a download that went away.
+# Linux checks all platforms; a .dmg is only unpacked on macOS, so macOS checks its own two.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/src/features/deps/tools.json"
+      - ".github/workflows/catalog.yml"
+  pull_request:
+    paths:
+      - "backend/src/features/deps/tools.json"
+      - ".github/workflows/catalog.yml"
+  schedule:
+    - cron: "17 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catalog-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: all platforms, os: ubuntu-latest, args: "--all-platforms" }
+          - { name: macos-arm64, os: macos-latest, args: "--platform macos-arm64" }
+          - { name: macos-x86_64, os: macos-latest, args: "--platform macos-x86_64" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The repository uses SHA-256 object IDs. actions/checkout always creates a SHA-1 repository
+      # on the runner, so it cannot fetch our commits; check out with plain git instead.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git config --local --unset-all http.https://github.com/.extraheader
+          git checkout -q --detach "${GITHUB_SHA}"
+          git log --oneline -1
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Build backend
+        working-directory: backend
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Verify every entry
+        run: |
+          { echo "## ${{ matrix.name }}"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          backend/zig-out/bin/b2course --data-dir "$RUNNER_TEMP/b2c" deps verify --all ${{ matrix.args }} --markdown | tee -a "$GITHUB_STEP_SUMMARY"

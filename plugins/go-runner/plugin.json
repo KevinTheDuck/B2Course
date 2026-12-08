@@ -16,6 +16,12 @@
     "protocol": "json-rpc-stdio",
     "timeout_ms": 120000
   },
+  "self_test": {
+    "command": [
+      "python3",
+      "tests/test_go_runner.py"
+    ]
+  },
   "requires": [
     "go"
   ],

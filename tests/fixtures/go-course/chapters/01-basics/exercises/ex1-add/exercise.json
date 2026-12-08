@@ -1,0 +1,11 @@
+{
+  "id": "ex1-add",
+  "title": "Add two numbers",
+  "difficulty": "easy",
+  "runner": "go-runner",
+  "default_profile": "default",
+  "profiles": ["default"],
+  "description": "Describe what the learner must implement.",
+  "concepts": [],
+  "hints": ["First hint", "Second hint"]
+}

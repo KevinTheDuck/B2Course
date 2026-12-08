@@ -1,21 +1,25 @@
 name: Tools
 
-# Installs every catalog tool (backend/src/features/deps/tools.json) into a temporary data folder
-# with the app's own installer and runs each tool's own check, the same way on every OS. Then the
-# plugin self-test and a few real uses. No tool-specific code: every step reads the catalog.
+# Generic loops, the same on every OS, with no tool- or plugin-specific code:
+#   1. install every catalog tool (backend/src/features/deps/tools.json) with the app's own installer
+#      and run each tool's own `check`;
+#   2. run every plugin's declared `self_test` with only the private tools;
+#   3. check a small course the way a course author's CI does (`b2course ci`).
 on:
   push:
     branches: [main]
     paths:
       - "backend/src/features/deps/**"
+      - "backend/src/features/ci/**"
       - "plugins/**"
-      - "scripts/ci/**"
+      - "tests/fixtures/go-course/**"
       - ".github/workflows/tools.yml"
   pull_request:
     paths:
       - "backend/src/features/deps/**"
+      - "backend/src/features/ci/**"
       - "plugins/**"
-      - "scripts/ci/**"
+      - "tests/fixtures/go-course/**"
       - ".github/workflows/tools.yml"
   workflow_dispatch:
 
@@ -66,9 +70,7 @@ jobs:
 
       - name: Prepare
         run: |
-          echo "B2C=$PWD/backend/zig-out/bin/b2course --data-dir $RUNNER_TEMP/b2c" >> "$GITHUB_ENV"
-          echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
-          mkdir -p "$RUNNER_TEMP/work"
+          echo "B2C=$PWD/backend/zig-out/bin/b2course --data-dir $RUNNER_TEMP/b2c --plugins-dir $PWD/plugins" >> "$GITHUB_ENV"
           { echo "## ${{ matrix.os }}"; echo; } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Install every catalog tool
@@ -82,39 +84,14 @@ jobs:
           { echo; echo "### Checks"; echo; } >> "$GITHUB_STEP_SUMMARY"
           $B2C deps check --all --markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: Python package with uv
+      - name: Run every plugin's self-test
         if: ${{ !cancelled() }}
-        env:
-          UV_PYTHON_DOWNLOADS: never
-          UV_NO_CONFIG: "1"
         run: |
-          export UV_CACHE_DIR="$WORK/uv-cache"
-          py="$($B2C deps run -- python -c "import sys; print(sys.executable)" | tr -d '\r')"
-          echo "private Python: $py"
-          $B2C deps run -- uv venv "$WORK/venv" --python "$py"
-          $B2C deps run -- uv pip install --python "$WORK/venv" numpy
-          if [[ "$RUNNER_OS" == "Windows" ]]; then vpy="$WORK/venv/Scripts/python.exe"; else vpy="$WORK/venv/bin/python"; fi
-          "$vpy" -c "import numpy, sys; print('numpy', numpy.__version__, 'on', sys.version.split()[0])"
+          { echo; echo "### Plugin self-tests"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          $B2C plugin-test --all --markdown | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - name: cpp-runner self-test
+      - name: Check a course like an author's CI
         if: ${{ !cancelled() }}
-        run: $B2C deps run -- python scripts/ci/py3shim.py plugins/cpp-runner/tests/test_cpp_runner.py
-
-      - name: Headless Blender render
-        if: ${{ !cancelled() }}
-        run: $B2C deps run -- blender -b --factory-startup -P scripts/ci/blender_render.py -- "$WORK/frame.png"
-
-      - name: import std with Clang (macOS)
-        if: ${{ !cancelled() && runner.os == 'macOS' }}
         run: |
-          { echo; echo "### import std with Clang"; echo; } >> "$GITHUB_STEP_SUMMARY"
-          status=0
-          for dir in "$RUNNER_TEMP"/b2c/deps/cxx-*/*/bin; do
-            [[ -x "$dir/clang++" ]] || continue
-            echo "::group::$dir"
-            out="$(bash scripts/ci/clang-import-std.sh "$dir" "$WORK/import-std-$(basename "$(dirname "$dir")")" 2>&1)" || status=1
-            echo "$out"
-            echo "::endgroup::"
-            echo "- \`$(basename "$(dirname "$dir")")\`: $(grep '^RESULT:' <<<"$out" | sed 's/^RESULT: //')" >> "$GITHUB_STEP_SUMMARY"
-          done
-          exit $status
+          { echo; echo "### Course check"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          $B2C ci tests/fixtures/go-course --markdown | tee -a "$GITHUB_STEP_SUMMARY"

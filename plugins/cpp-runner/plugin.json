@@ -16,6 +16,12 @@
     "protocol": "json-rpc-stdio",
     "timeout_ms": 60000
   },
+  "self_test": {
+    "command": [
+      "python3",
+      "tests/test_cpp_runner.py"
+    ]
+  },
   "requires": [
     "cxx"
   ],

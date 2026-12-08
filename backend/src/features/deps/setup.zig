@@ -278,6 +278,65 @@ fn find(id: u32) ?*Job {
     return null;
 }
 
+/// Frees a finished job (the server keeps finished jobs until their slot is needed).
+fn release(io: std.Io, id: u32) void {
+    jobs_mutex.lockUncancelable(io);
+    defer jobs_mutex.unlock(io);
+    for (&jobs) |*slot| if (slot.*) |j| if (j.id == id and j.finished.load(.acquire)) {
+        slot.* = null;
+        const gpa = j.gpa;
+        j.arena.deinit();
+        gpa.destroy(j);
+    };
+}
+
+pub const Outcome = struct { state: JobState, steps: []Step };
+
+/// Sets up a course and waits for it (command line). `report` is called once for each step when it
+/// settles (done, failed, skipped or waiting), including steps that were already done.
+/// The returned steps are copies in `a`.
+pub fn runAndWait(a: Allocator, gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8, ctx: anytype, comptime report: fn (@TypeOf(ctx), *const Step) void) !Outcome {
+    const id = try start(gpa, io, cfg, course_id);
+    var seen: []StepState = &.{};
+    while (true) {
+        const done = blk: {
+            jobs_mutex.lockUncancelable(io);
+            defer jobs_mutex.unlock(io);
+            const job = find(id) orelse return error.SetupJobLost;
+            job.lock(io);
+            defer job.unlock(io);
+            if (seen.len != job.steps.len) {
+                seen = try a.alloc(StepState, job.steps.len);
+                @memset(seen, .pending);
+            }
+            for (job.steps, seen) |*s, *last| {
+                if (s.state == last.*) continue;
+                last.* = s.state;
+                switch (s.state) {
+                    .done, .failed, .skipped, .waiting => report(ctx, s),
+                    .pending, .running => {},
+                }
+            }
+            if (!job.finished.load(.acquire)) break :blk null;
+            const steps = try a.dupe(Step, job.steps);
+            for (steps) |*s| {
+                s.id = try a.dupe(u8, s.id);
+                s.label = try a.dupe(u8, s.label);
+                s.url = try a.dupe(u8, s.url);
+                s.key = try a.dupe(u8, s.key);
+                s.tool = null;
+                s.argv = &.{};
+            }
+            break :blk Outcome{ .state = job.state, .steps = steps };
+        };
+        if (done) |o| {
+            release(io, id);
+            return o;
+        }
+        sleepMs(io, 500);
+    }
+}
+
 fn run(job: *Job, io: std.Io) void {
     var arena = std.heap.ArenaAllocator.init(job.gpa);
     defer arena.deinit();

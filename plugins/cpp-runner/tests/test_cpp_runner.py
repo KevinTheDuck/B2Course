@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import json
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -10,7 +11,7 @@ RUNNER = Path(__file__).resolve().parent.parent / "backend" / "runner.py"
 def call_rpc(method: str, params: dict) -> dict:
     payload = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}) + "\n"
     proc = subprocess.run(
-        ["python3", str(RUNNER)],
+        [sys.executable, str(RUNNER)],
         input=payload,
         capture_output=True,
         text=True,

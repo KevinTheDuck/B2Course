@@ -1,0 +1,65 @@
+# B2Course course check: copy this file into your course repository as
+# .github/workflows/b2course.yml (the folder with course.json is the repository root).
+#
+# On every push and pull request, on Windows, macOS and Linux, it downloads a pinned B2Course
+# release and runs `b2course ci`, which:
+#   1. installs the plugins the course carries in plugins/ that the release doesn't bundle,
+#   2. sets the course up exactly like the app's Set up button: the portable tools from the
+#      B2Course catalog, the course's own `setup` commands, the runner's preparation,
+#   3. checks every chapter: the course validates, every exercise's solution/ passes its tests/,
+#      and its starter/ does not.
+# The job summary shows a table per OS. Raise B2COURSE_VERSION when you move to a newer B2Course.
+name: B2Course
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: b2course-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  B2COURSE_VERSION: "0.3.0"
+  B2COURSE_RELEASES: https://github.com/KevinTheDuck/B2Course/releases/download
+
+jobs:
+  check:
+    name: Course check (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, target: linux-x86_64, ext: tar.gz }
+          - { os: windows-latest, target: windows-x86_64, ext: zip }
+          - { os: macos-latest, target: macos-arm64, ext: tar.gz }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download B2Course ${{ env.B2COURSE_VERSION }}
+        env:
+          PKG: b2course-${{ env.B2COURSE_VERSION }}-${{ matrix.target }}
+          EXT: ${{ matrix.ext }}
+        run: |
+          cd "$RUNNER_TEMP"
+          base="$B2COURSE_RELEASES/v$B2COURSE_VERSION"
+          curl -fsSL --retry 3 -o "$PKG.$EXT" "$base/$PKG.$EXT"
+          curl -fsSL --retry 3 -o SHA256SUMS "$base/SHA256SUMS"
+          want="$(grep " $PKG.$EXT\$" SHA256SUMS | cut -d' ' -f1)"
+          if command -v sha256sum >/dev/null; then got="$(sha256sum "$PKG.$EXT" | cut -d' ' -f1)"; else got="$(shasum -a 256 "$PKG.$EXT" | cut -d' ' -f1)"; fi
+          [[ -n "$want" && "$want" == "$got" ]] || { echo "checksum mismatch for $PKG.$EXT"; exit 1; }
+          if [[ "$EXT" == zip ]]; then unzip -q "$PKG.$EXT"; else tar -xzf "$PKG.$EXT"; fi
+          echo "B2C_HOME=$PWD/$PKG" >> "$GITHUB_ENV"
+
+      - name: Set up the course and check every exercise
+        run: |
+          "$B2C_HOME/b2course" --data-dir "$RUNNER_TEMP/b2c-data" --plugins-dir "$B2C_HOME/plugins" \
+            ci "$GITHUB_WORKSPACE" --markdown | tee -a "$GITHUB_STEP_SUMMARY"

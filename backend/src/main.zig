@@ -31,6 +31,7 @@ const mcp_server = @import("features/mcp/server.zig");
 const deps_handler = @import("features/deps/handler.zig");
 const deps_runtime = @import("features/deps/runtime.zig");
 const deps_cli = @import("features/deps/cli.zig");
+const ci_cli = @import("features/ci/cli.zig");
 const limitations_handler = @import("features/limitations/handler.zig");
 
 const ServerContext = struct {
@@ -141,6 +142,12 @@ pub fn main(init: std.process.Init) !void {
     } else if (std.mem.eql(u8, cmd, "deps")) {
         const code = try deps_cli.run(gpa, io, pos_args.items[1..]);
         if (code != 0) std.process.exit(code);
+    } else if (std.mem.eql(u8, cmd, "plugin-test")) {
+        const code = try ci_cli.testPlugins(gpa, io, cfg, pos_args.items[1..]);
+        if (code != 0) std.process.exit(code);
+    } else if (std.mem.eql(u8, cmd, "ci")) {
+        const code = try ci_cli.checkCourse(gpa, io, cfg, pos_args.items[1..]);
+        if (code != 0) std.process.exit(code);
     } else if (std.mem.eql(u8, cmd, "delete-course")) {
         try runCliDeleteCourse(gpa, io, cfg, pos_args.items[1..]);
     } else if (std.mem.eql(u8, cmd, "clean-orphans")) {
@@ -171,6 +178,8 @@ fn printUsage(io: std.Io) !void {
         \\  b2course env <check|setup|clean> <course-id> [--include-workspaces]
         \\  b2course deps <list|install|check|verify> [<tool[@version]>... | --all] [--platform P | --all-platforms] [--markdown]
         \\  b2course deps run -- <command> [args...]   (with the private tools on PATH)
+        \\  b2course plugin-test (<plugin-id>... | --all) [--markdown]   (install a plugin's tools, run its self_test)
+        \\  b2course ci <course-folder> [--markdown]   (set a course up, check every chapter and exercise)
         \\  b2course delete-course <course-id>
         \\  b2course clean-orphans
         \\

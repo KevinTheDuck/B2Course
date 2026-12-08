@@ -1,0 +1,11 @@
+{
+  "id": "go-course",
+  "title": "Go course (CI fixture)",
+  "version": "0.1.0",
+  "language": "go",
+  "plugins": ["go-runner"],
+  "environment": { "runner": "go-runner" },
+  "chapters": [
+    { "id": "01-basics", "number": 1, "title": "Basics", "summary": "Adding numbers.", "estimated_minutes": 5 }
+  ]
+}
