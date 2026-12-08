@@ -23,6 +23,8 @@ comptime {
     _ = @import("features/deps/service.zig");
     _ = @import("features/deps/handler.zig");
     _ = @import("features/deps/setup.zig");
+    _ = @import("features/deps/lint.zig");
+    _ = @import("features/ci/cli.zig");
     _ = @import("features/limitations/store.zig");
     _ = @import("features/limitations/handler.zig");
 }

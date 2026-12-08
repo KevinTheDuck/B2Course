@@ -34,7 +34,8 @@ pub const os_name: []const u8 = switch (builtin.os.tag) {
 pub const MinOs = spec.MinOs;
 pub const Tool = spec.Tool;
 
-const known_tool_keys = [_][]const u8{ "id", "version", "label", "description", "source", "check", "min_os", "os_components", "env", "files" };
+// min_version and optional apply when a course or plugin defines the entry in its requires.
+const known_tool_keys = [_][]const u8{ "id", "version", "label", "description", "source", "check", "min_os", "os_components", "env", "files", "min_version", "optional" };
 
 fn osOf(platform: []const u8) []const u8 {
     const dash = std.mem.indexOfScalar(u8, platform, '-') orelse return platform;

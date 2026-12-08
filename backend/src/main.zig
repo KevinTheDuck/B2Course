@@ -113,6 +113,17 @@ pub fn main(init: std.process.Init) !void {
     }
 
     try cfg.ensureDirectories(gpa, io);
+    // Plugin processes run in other folders, so folders given relative to here are made absolute.
+    inline for (.{ "courses_dir", "plugins_dir", "sources_dir", "data_dir" }) |field| {
+        if (!std.fs.path.isAbsolute(@field(cfg, field))) {
+            if (std.Io.Dir.cwd().realPathFileAlloc(io, @field(cfg, field), gpa)) |abs_z| {
+                defer gpa.free(abs_z);
+                const abs = try gpa.dupe(u8, abs_z);
+                gpa.free(@field(cfg, field));
+                @field(cfg, field) = abs;
+            } else |_| {}
+        }
+    }
     deps_runtime.setDataDir(cfg.data_dir);
 
     // Double-click / zero-argument launch: start local server and open default browser
@@ -177,6 +188,7 @@ fn printUsage(io: std.Io) !void {
         \\  b2course import <input.b2c>
         \\  b2course env <check|setup|clean> <course-id> [--include-workspaces]
         \\  b2course deps <list|install|check|verify> [<tool[@version]>... | --all] [--platform P | --all-platforms] [--markdown]
+        \\  b2course deps verify --from <course.json|plugin.json> --all-platforms   (check the tools a course or plugin defines)
         \\  b2course deps run -- <command> [args...]   (with the private tools on PATH)
         \\  b2course plugin-test (<plugin-id>... | --all) [--markdown]   (install a plugin's tools, run its self_test)
         \\  b2course ci <course-folder> [--markdown]   (set a course up, check every chapter and exercise)

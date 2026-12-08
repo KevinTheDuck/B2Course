@@ -707,7 +707,7 @@ pub const Manager = struct {
                         \\- Read only what you need (usually just the current step in that chapter's lesson.md). Never read whole folders.
                         \\- Stay within what the course has taught so far unless the learner asks to go further.
                         \\- Don't reveal an exercise's solution/ unless the learner explicitly asks for it; give hints first.
-                        \\- If code won't run or a tool is missing, point the learner to the Environment dialog (the Environment button on the course page, or Env on its Library card): it lists what the course needs and installs it with one click or shows the command to run.
+                        \\- If code won't run or a tool is missing, point the learner to Set up (the button on the course page or its Library card): it installs everything the course needs with one click.
                         \\- You are read-only: you cannot change files.
                         \\- If the learner hits something the app can't do (a feature, platform or tool it doesn't support) — not a mistake in their code — tell them plainly and call the MCP tool report_limitation (area, one-line summary, details, agent "tutor", course_id) so it gets fixed.
                         \\- Keep answers under ~250 words unless asked for more. Use Markdown.
@@ -721,11 +721,13 @@ pub const Manager = struct {
                         \\At the start of this conversation call the b2course MCP tool get_plugin_guide() ONCE: it explains what plugins can do (runners, course kinds, lesson blocks, writing styles, authoring hooks), the plugin.json format, the runner JSON-RPC protocol, and lists the installed plugins you can copy from.
                         \\Rules:
                         \\- Build the smallest plugin that does the job, in a new folder <plugin-id>/. Prefer adapting an existing plugin (e.g. go-runner for a new language). Don't change other plugins unless asked.
-                        \\- Declare every tool the plugin needs (compiler, interpreter, app) in plugin.json "requires", following the guide's Dependencies section: a "check" command with "version_after", a realistic "min_version", and install recipes — an "archive" only with the publisher's real sha256 (never invent one), "package" ids for winget/brew/apt/dnf/pacman, a "plugin" installer for tools that need their own installer (e.g. rustup), and a "manual" link. Learners then see the status and an Install button in the course's Environment dialog. Python for "python3" backends is provided by the app; don't declare it.
-                        \\- Runner methods (runner/*) must never download anything; only deps/install may, and only into the install_dir it is given.
+                        \\- Declare every tool the plugin needs (compiler, interpreter, app) in plugin.json "requires", following the guide's Dependencies section: catalog ids like "cxx" or "blender@4.5"; for a tool the catalog lacks, a whole entry with the publisher's portable build for each platform and its real sha256 (never invent one), then check it with b2course deps verify --from plugin.json --all-platforms. Installers, package managers and tools already on the computer are never used. Learners get everything with one Set up click. Python for "python3" backends is provided by the app.
+                        \\- Find tools only through B2COURSE_TOOL_PATH (the private tools' bin folders), never the system PATH.
+                        \\- Add a "self_test" (e.g. ["python3","tests/test_<plugin>.py"]) that exercises the runner on its own templates; it must pass with b2course plugin-test <plugin-id>.
+                        \\- Runner methods (runner/*) must never download anything.
                         \\- If B2Course itself can't do something you need (an install method, archive format or platform, a lesson/markdown feature, a plugin capability or protocol field, a sandbox rule, a missing tool or MCP tool), don't silently work around it, drop it or invent unsupported fields: call the MCP tool report_limitation (area, one-line summary, details, the workaround you used, agent "plugin", plugin_id), then continue with what is supported and list it under "Not supported yet" in your summary. Also do this for every "not supported" warning validate_plugin reports that matters to the plugin.
                         \\- After writing files, call validate_plugin(plugin_id) and fix every problem it reports until it passes.
-                        \\- End with a short plain-language summary: what the plugin does, what it needs and how learners get it (Environment dialog → Install, or the command shown there), and how to use it (for a course kind: choose it under Author → New → Kind).
+                        \\- End with a short plain-language summary: what the plugin does, what it needs (learners get it with Set up), and how to use it (for a course kind: choose it under Author → New → Kind).
                         \\
                         \\
                     );
@@ -1510,8 +1512,6 @@ fn latestChild(gpa: Allocator, io: std.Io, root: []const u8) !?[]u8 {
     }
     return best;
 }
-
-
 
 fn gitCommitIfRepo(gpa: Allocator, io: std.Io, dir: []const u8, message: []const u8) bool {
     const git_dir = std.fs.path.join(gpa, &.{ dir, ".git" }) catch return false;

@@ -12,6 +12,7 @@
 //!       What a course author's CI runs: install the plugins the course carries, set the course up
 //!       exactly like the app's Set up button does, then check every chapter: the course
 //!       validates, every exercise's solution/ passes its tests/ and its starter/ does not.
+//!       course.json `requires` and `setup` are checked first, for every platform.
 //!
 //! Progress goes to stderr; results (JSON, or a Markdown table with --markdown) to stdout. The
 //! exit code is 1 when anything failed.
@@ -24,6 +25,7 @@ const service = @import("../deps/service.zig");
 const install = @import("../deps/install.zig");
 const runtime = @import("../deps/runtime.zig");
 const setup = @import("../deps/setup.zig");
+const deps_lint = @import("../deps/lint.zig");
 const registry = @import("../plugins/registry.zig");
 const carry = @import("../plugins/carry.zig");
 const courses_svc = @import("../courses/service.zig");
@@ -238,6 +240,27 @@ pub fn checkCourse(gpa: Allocator, io: std.Io, cfg_in: config_mod.AppConfig, res
         return 1;
     }
 
+    // Dependency declarations, on every platform (nothing downloaded): stop early on errors.
+    const lint = try deps_lint.check(a, manifest, "course", true);
+    if (lint.len > 0) say(io, "Dependencies\n", .{});
+    for (lint) |i| say(io, "  {s}: {s}\n", .{ @tagName(i.severity), i.text });
+    if (deps_lint.hasErrors(lint)) {
+        if (markdown) {
+            var aw: std.Io.Writer.Allocating = .init(a);
+            try aw.writer.print("### Dependencies of {s}\n\n| Severity | Problem |\n|---|---|\n", .{course_id});
+            for (lint) |i| try aw.writer.print("| {s} | {s} |\n", .{ @tagName(i.severity), try cell(a, i.text) });
+            try out(io, aw.writer.buffered());
+        } else {
+            var aw: std.Io.Writer.Allocating = .init(a);
+            try aw.writer.writeAll("{\"ok\":false,\"dependency_issues\":");
+            try deps_lint.writeJson(&aw.writer, lint);
+            try aw.writer.writeAll("}\n");
+            try out(io, aw.writer.buffered());
+        }
+        say(io, "course.json requires/setup has errors; fix them first.\n", .{});
+        return 1;
+    }
+
     // The app finds a course as <courses folder>/<id>. A checkout under another name is copied.
     var cfg = cfg_in;
     if (std.mem.eql(u8, std.fs.path.basename(src), course_id)) {
@@ -296,6 +319,11 @@ pub fn checkCourse(gpa: Allocator, io: std.Io, cfg_in: config_mod.AppConfig, res
     if (markdown) {
         var aw: std.Io.Writer.Allocating = .init(a);
         const w = &aw.writer;
+        if (lint.len > 0) {
+            try w.print("### Dependency warnings\n\n", .{});
+            for (lint) |i| try w.print("- {s}\n", .{try cell(a, i.text)});
+            try w.writeByte('\n');
+        }
         try w.print("### Set up {s} ({s})\n\n| Step | Result | Detail |\n|---|---|---|\n", .{ course_id, spec.platform_key });
         for (report.missing) |id| try w.print("| plugin {s} | missing | neither installed nor carried by the course |\n", .{id});
         for (outcome.steps) |s| try w.print("| {s} | {s} | {s} |\n", .{ try cell(a, s.label), @tagName(s.state), try cell(a, s.message()) });
@@ -323,7 +351,9 @@ pub fn checkCourse(gpa: Allocator, io: std.Io, cfg_in: config_mod.AppConfig, res
             try json_util.writeJsonString(w, s.message());
             try w.writeByte('}');
         }
-        try w.writeAll("],\"chapters\":");
+        try w.writeAll("],\"dependency_issues\":");
+        try deps_lint.writeJson(w, lint);
+        try w.writeAll(",\"chapters\":");
         try w.writeAll(try json_util.stringifyAlloc(a, chapters.items));
         try w.writeAll("}\n");
         try out(io, aw.writer.buffered());

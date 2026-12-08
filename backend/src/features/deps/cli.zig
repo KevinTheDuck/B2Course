@@ -6,11 +6,12 @@
 //!   deps install (<id[@version]>… | --all) [--markdown]  download, verify, unpack, record
 //!   deps check   (<id[@version]>… | --all) [--markdown]  run each installed tool's check
 //!   deps run     -- <tool> [args…]                    run a private tool, the others on PATH
-//!   deps verify  (<id[@version]>… | --all) [--platform P | --all-platforms] [--markdown]
+//!   deps verify  (<id[@version]>… | --all | --from <course.json|plugin.json>) [--platform P | --all-platforms] [--markdown]
 //!       Publishing check, nothing is run: download each platform's file, verify its sha256,
 //!       unpack it, confirm the bin folder exists, and read the program's header (PE, Mach-O or
 //!       ELF) to confirm OS and architecture. A .dmg is unpacked only on macOS and an .AppImage
-//!       only on matching Linux; elsewhere only the checksum is verified.
+//!       only on matching Linux; elsewhere only the checksum is verified. With --from, the entries
+//!       a course or plugin defines itself (whole entries with "files") are checked instead.
 //!
 //! JSON goes to stdout, progress to stderr. The exit code is 1 when anything failed.
 const std = @import("std");
@@ -41,6 +42,8 @@ const Args = struct {
     markdown: bool = false,
     all_platforms: bool = false,
     platform: []const u8 = spec.platform_key,
+    /// verify: the whole entries a course.json or plugin.json defines, instead of catalog entries.
+    from: []const u8 = "",
 };
 
 fn parseArgs(a: Allocator, rest: []const []const u8) !Args {
@@ -54,6 +57,9 @@ fn parseArgs(a: Allocator, rest: []const []const u8) !Args {
             args.markdown = true;
         } else if (std.mem.eql(u8, s, "--all-platforms")) {
             args.all_platforms = true;
+        } else if (std.mem.eql(u8, s, "--from") and i + 1 < rest.len) {
+            i += 1;
+            args.from = rest[i];
         } else if (std.mem.eql(u8, s, "--platform") and i + 1 < rest.len) {
             i += 1;
             args.platform = rest[i];
@@ -348,10 +354,32 @@ fn verifyTools(a: Allocator, io: std.Io, o: Out, args: Args) !u8 {
     const tmp_root = try std.fs.path.join(a, &.{ try runtime.depsDirAlloc(a), ".verify" });
     defer std.Io.Dir.cwd().deleteTree(io, tmp_root) catch {};
 
+    const from_root: ?std.json.Value = if (args.from.len > 0) blk: {
+        const raw = std.Io.Dir.cwd().readFileAlloc(io, args.from, a, .limited(4 * 1024 * 1024)) catch {
+            o.err("cannot read {s}\n", .{args.from});
+            return 1;
+        };
+        break :blk std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch {
+            o.err("{s} is not valid JSON\n", .{args.from});
+            return 1;
+        };
+    } else null;
+
     for (platforms) |p| {
-        const tools = try selectTools(a, o, try catalog.load(a, p), args);
+        const tools = if (from_root) |root| try definedTools(a, root, p) else try selectTools(a, o, try catalog.load(a, p), args);
         for (tools) |t| {
-            const target = t.file orelse continue;
+            const target = t.file orelse {
+                // A defined entry that has a file for this platform which can't be read.
+                const listed = for (t.platforms) |x| {
+                    if (std.mem.eql(u8, x, p)) break true;
+                } else false;
+                if (from_root != null and listed) {
+                    try results.append(a, .{ .id = t.id, .version = t.version, .platform = p, .ok = false, .message = "invalid file entry (url, sha256 or bin)" });
+                    failed = true;
+                    o.err("- {s} {s} {s}: invalid file entry\n", .{ t.id, t.version, p });
+                }
+                continue;
+            };
             var r: VerifyResult = .{ .id = t.id, .version = t.version, .platform = p, .ok = false };
             o.err("- {s} {s} {s}: {d:.0} MB … ", .{ t.id, t.version, p, mb(target.size) });
             const work = try std.fs.path.join(a, &.{ tmp_root, try std.fmt.allocPrint(a, "{s}-{s}", .{ t.id, p }) });
@@ -386,6 +414,16 @@ fn verifyTools(a: Allocator, io: std.Io, o: Out, args: Args) !u8 {
         try o.out("\n");
     }
     return @intFromBool(failed);
+}
+
+/// Whole tool entries (`"files"`) in a course.json or plugin.json `requires`, for `platform`.
+fn definedTools(a: Allocator, root: std.json.Value, platform: []const u8) ![]const catalog.Tool {
+    var out: std.ArrayList(catalog.Tool) = .empty;
+    for (json_util.getObjArray(root, "requires") orelse &[_]std.json.Value{}) |item| {
+        if (item != .object or item.object.get("files") == null) continue;
+        if (try catalog.parseTool(a, item, platform, "file", null)) |t| try out.append(a, t);
+    }
+    return out.items;
 }
 
 /// Archives unpack anywhere; a .dmg needs macOS and an .AppImage runs itself to unpack.

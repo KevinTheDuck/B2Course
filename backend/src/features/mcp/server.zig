@@ -14,6 +14,8 @@ const authoring_courses = @import("../authoring/courses.zig");
 const parser = @import("../courses/parser.zig");
 const plugin_check = @import("../authoring/plugin_check.zig");
 const limitations = @import("../limitations/store.zig");
+const deps_lint = @import("../deps/lint.zig");
+const deps_service = @import("../deps/service.zig");
 
 pub fn runStdioServer(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig) !void {
     const stdin_file = std.Io.File.stdin();
@@ -338,6 +340,23 @@ pub fn runValidationAndTestsAlloc(
     for (report.errors) |e| try writeIssue(iw, &first_issue, "error", stepIdFromMessage(e), "", e);
     for (report.warnings) |wr| try writeIssue(iw, &first_issue, "warning", stepIdFromMessage(wr), "", wr);
 
+    // course.json requires / setup, checked for every platform (nothing is downloaded).
+    {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const cj = try std.fs.path.join(a, &.{ cfg.courses_dir, course_id, "course.json" });
+        if (std.Io.Dir.cwd().readFileAlloc(io, cj, a, .limited(4 * 1024 * 1024))) |raw| {
+            if (std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{})) |root| {
+                for (try deps_lint.check(a, root, "course", true)) |i| {
+                    const msg = try std.fmt.allocPrint(a, "course.json requires: {s}", .{i.text});
+                    try writeIssue(iw, &first_issue, @tagName(i.severity), "", "", msg);
+                    if (i.severity == .@"error") all_tests_ok = false;
+                }
+            } else |_| {}
+        } else |_| {}
+    }
+
     var aw: std.Io.Writer.Allocating = .init(gpa);
     errdefer aw.deinit();
     const w = &aw.writer;
@@ -471,17 +490,17 @@ fn writeRpcError(gpa: Allocator, io: std.Io, out_file: std.Io.File, id_val_opt: 
 fn toolsListJson() []const u8 {
     return
         \\{"tools":[
-        \\  {"name":"get_authoring_brief","description":"START HERE. One call returns the course's writing style (verbatim by default), format rules, enabled plugin blocks, runner, ledger, AUTHORING.md and open review comments.","inputSchema":{"type":"object","required":["course_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
+        \\  {"name":"get_authoring_brief","description":"START HERE. One call returns the course's writing style (verbatim by default), format rules, enabled plugin blocks, runner, the tools learners get set up (and problems in course.json requires), ledger, AUTHORING.md and open review comments.","inputSchema":{"type":"object","required":["course_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
         \\  {"name":"get_source_chapter","description":"Full text of one book chapter (all sections in order) plus the writing style to apply.","inputSchema":{"type":"object","required":["book_id","course_id","chapter_id"],"properties":{"book_id":{"type":"string"},"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
         \\  {"name":"get_chapter","description":"Outline of an existing course chapter (step ids, titles, block kinds), or one step's raw Markdown when step_id is given.","inputSchema":{"type":"object","required":["course_id","chapter_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"},"step_id":{"type":"string"}}}},
         \\  {"name":"scaffold_exercise","description":"Create an exercise folder from the course runner's template (exercise.json, starter/, tests/, solution/). Returns the :::exercise directive to paste.","inputSchema":{"type":"object","required":["course_id","chapter_id","exercise_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"},"exercise_id":{"type":"string"},"title":{"type":"string"},"difficulty":{"type":"string"}}}},
-        \\  {"name":"validate_and_test_unit","description":"Validate a chapter and run every exercise's solution/ and starter/ against tests/. Returns ok, structured issues (with step_id / exercise_id), and per-profile results.","inputSchema":{"type":"object","required":["course_id","chapter_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
+        \\  {"name":"validate_and_test_unit","description":"Validate a chapter and course.json requires/setup, and run every exercise's solution/ and starter/ against tests/. Returns ok, structured issues (with step_id / exercise_id), and per-profile results.","inputSchema":{"type":"object","required":["course_id","chapter_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
         \\  {"name":"commit_unit","description":"Validate, then record the chapter in ledger.json (ledger_patch: add_concepts, add_apis, add_running_examples, chapter_summary) and course.json.","inputSchema":{"type":"object","required":["course_id","chapter_id","ledger_patch"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"},"chapter_title":{"type":"string"},"ledger_patch":{"type":"object"}}}},
         \\  {"name":"get_review_comments","description":"Open review comments from the course owner (anchored to chapter/step).","inputSchema":{"type":"object","required":["course_id"],"properties":{"course_id":{"type":"string"},"chapter_id":{"type":"string"}}}},
         \\  {"name":"resolve_comment","description":"Mark a review comment as addressed, with a one-line note of what you changed.","inputSchema":{"type":"object","required":["course_id","comment_id"],"properties":{"course_id":{"type":"string"},"comment_id":{"type":"string"},"note":{"type":"string"}}}},
         \\  {"name":"set_course_kind","description":"Give a course its kind: an installed plugin with a kit (from available_kinds in get_authoring_brief) or 'reading'. Sets language, runner, plugins, environment and requirements in course.json.","inputSchema":{"type":"object","required":["course_id","kind_id"],"properties":{"course_id":{"type":"string"},"kind_id":{"type":"string"}}}},
         \\  {"name":"get_plugin_guide","description":"What plugins can do (runner, course kind, lesson block, writing style, authoring hook), the plugin.json format, the runner protocol, and the installed plugins to copy from.","inputSchema":{"type":"object","properties":{}}},
-        \\  {"name":"validate_plugin","description":"Check a plugin's plugin.json and run its runner on its own templates (playground runs, exercise solution passes, starter fails) in a sandbox.","inputSchema":{"type":"object","required":["plugin_id"],"properties":{"plugin_id":{"type":"string"}}}},
+        \\  {"name":"validate_plugin","description":"Check a plugin's plugin.json (requires on every platform, self_test) and run its runner on its own templates (playground runs, exercise solution passes, starter fails) in a sandbox.","inputSchema":{"type":"object","required":["plugin_id"],"properties":{"plugin_id":{"type":"string"}}}},
         \\  {"name":"get_ledger","description":"Concepts and APIs taught so far, and chapter summaries.","inputSchema":{"type":"object","required":["course_id"],"properties":{"course_id":{"type":"string"}}}},
         \\  {"name":"report_limitation","description":"Report something B2Course does not support (yet) instead of silently working around it or dropping it: an install method, archive format, platform, lesson/markdown feature, plugin capability or protocol need, sandbox gap, missing tool. It is recorded for the app's developers (deduplicated) and shown to the owner.","inputSchema":{"type":"object","required":["area","summary"],"properties":{"area":{"type":"string","enum":["dependencies","plugins","runner","lesson-format","authoring","platform","app","other"]},"summary":{"type":"string","description":"One line: what is not supported."},"details":{"type":"string","description":"What you were trying to do, what exactly was missing, and an example."},"workaround":{"type":"string","description":"What you did instead, if anything."},"course_id":{"type":"string"},"plugin_id":{"type":"string"},"agent":{"type":"string","enum":["author","plugin","tutor"]}}}},
         \\  {"name":"list_plugins","description":"Installed plugins, block types and runner profiles.","inputSchema":{"type":"object","properties":{}}},
@@ -610,6 +629,38 @@ fn authoringBriefAlloc(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, co
         try w.writeByte('}');
     }
     try w.writeByte(']');
+
+    // Tools the course gets set up with (its plugins' and its own), and problems in its declarations.
+    {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        try w.writeAll(",\"dependencies\":{\"tools\":[");
+        if (deps_service.courseRequirements(a, io, cfg, course_id)) |cr| {
+            for (cr.items, 0..) |r, i| {
+                if (i > 0) try w.writeByte(',');
+                try w.writeAll("{\"id\":");
+                try json_util.writeJsonString(w, r.id);
+                try w.writeAll(",\"version\":");
+                try json_util.writeJsonString(w, if (r.tool) |t| t.version else r.version);
+                try w.print(",\"manual\":{},\"needed_by\":[", .{r.isManual()});
+                for (r.needed_by.items, 0..) |n, j| {
+                    if (j > 0) try w.writeByte(',');
+                    try json_util.writeJsonString(w, n);
+                }
+                try w.writeAll("]}");
+            }
+        } else |_| {}
+        try w.writeAll("],\"issues\":");
+        const cj = try std.fs.path.join(a, &.{ cdir, "course.json" });
+        const issues: []const deps_lint.Issue = blk: {
+            const raw = std.Io.Dir.cwd().readFileAlloc(io, cj, a, .limited(4 * 1024 * 1024)) catch break :blk &.{};
+            const root = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch break :blk &.{};
+            break :blk try deps_lint.check(a, root, "course", true);
+        };
+        try deps_lint.writeJson(w, issues);
+        try w.writeAll(",\"how\":\"Learners set a course up with one click: every tool is a portable build from the B2Course catalog, installed privately. The plugins' tools come automatically; add to course.json \\\"requires\\\" only what this course needs beyond them, as catalog ids (\\\"ffmpeg\\\", \\\"blender@4.5\\\"). get_plugin_guide lists the catalog and how to define a tool it lacks. Course \\\"setup\\\" commands (e.g. [\\\"uv\\\",\\\"sync\\\",\\\"--frozen\\\"]) run once after the tools, with only those tools. Never tell learners to install software themselves, except installer-only software declared as manual. validate_and_test_unit reports problems here too.\"}");
+    }
 
     const guide_path = try std.fs.path.join(gpa, &.{ cdir, "AUTHORING.md" });
     defer gpa.free(guide_path);

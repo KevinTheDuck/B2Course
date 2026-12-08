@@ -38,7 +38,7 @@
 B2Course turns technical books into interactive courses and runs them locally. Each chapter becomes a sequence of focused steps with quick checks, diagrams and coding labs that compile and test in a real toolchain. Everything runs on your machine from a single binary and opens in your browser.
 
 - **Local first.** One small executable, no account, no cloud service. Progress is stored on your machine.
-- **Learn by doing.** Lessons, checks and labs sit side by side, and labs run against your installed compiler.
+- **Learn by doing.** Lessons, checks and labs sit side by side, and labs run in a real toolchain that B2Course sets up with one click.
 - **Plugin driven.** Runners, lesson blocks and writing styles are plugins. A course carries the plugins it needs.
 - **Assistant ready.** Optional tutor, course author and plugin builder assistants run through the Claude Code, Codex or Gemini CLI.
 
@@ -47,11 +47,11 @@ B2Course turns technical books into interactive courses and runs them locally. E
 <table>
   <tr>
     <td width="50%"><img src=".github/assets/library.webp" alt="Library with courses, learning stats and activity"></td>
-    <td width="50%"><img src=".github/assets/course.webp" alt="Course page with chapters, progress and environment status"></td>
+    <td width="50%"><img src=".github/assets/course.webp" alt="Course page with chapters, progress and setup status"></td>
   </tr>
   <tr>
     <td align="center"><b>Library</b><br><sub>Courses, learning time, streak and activity</sub></td>
-    <td align="center"><b>Course</b><br><sub>Chapters, progress and environment status</sub></td>
+    <td align="center"><b>Course</b><br><sub>Chapters, progress and setup status</sub></td>
   </tr>
   <tr>
     <td width="50%"><img src=".github/assets/reader-sidebar-hidden.webp" alt="Reader showing a diagram step with the sidebar hidden"></td>
@@ -98,7 +98,7 @@ Open the **Library** and choose **Import .b2c** for a course file or **Clone Git
 
 ### Install lab tools
 
-Labs need the toolchain for their language, such as Go, a C++23 compiler or Python. Open a course and choose **Environment** to see what is missing. B2Course downloads its own private copy of each tool, verifies it and keeps it in its data folder; it never uses or changes the tools installed on your computer.
+Labs need the toolchain for their language, such as Go, a C++23 compiler or Python. Open a course and choose **Set up**: one list shows what will be downloaded, and one click installs it all. B2Course downloads its own private copy of each tool, verifies it and keeps it in its data folder; it never uses or changes the tools installed on your computer, and needs no admin rights. **More → Free space** removes a course's tools and caches again.
 
 ### Enable the assistants (optional)
 
@@ -204,6 +204,9 @@ Running `b2course` with no arguments starts the app and opens the browser.
 | `b2course export <course-id> <file.b2c>` | Export a course |
 | `b2course validate <course-id> [--chapter <id>]` | Validate a course and run its exercise tests |
 | `b2course env <check\|setup\|clean> <course-id>` | Manage a course environment |
+| `b2course ci <course-folder>` | Set a course up and check every exercise (used by course CI) |
+| `b2course deps <list\|install\|check\|verify>` | Work with the tool catalog |
+| `b2course plugin-test <plugin-id>… \| --all` | Run plugins' self-tests |
 | `b2course ingest <book.pdf> --book-id <id>` | Extract a book for authoring |
 | `b2course mcp` | Run the MCP server used by the assistants |
 | `b2course delete-course <course-id>` | Remove a course and its data |
@@ -227,7 +230,17 @@ Every catalog entry is the publisher's own portable build (zip, tar.gz, tar.xz, 
 | An object with `version` and `files` | A tool the catalog lacks, in the catalog's own format. |
 | `install: [{"type": "manual", "url": …}]` | Installer-only software (for example MATLAB): a download page and a `check` command. |
 
-A course can also run setup commands with its tools, for example `"setup": [{"label": "Python packages", "command": ["uv", "sync"]}]`. Setting up a course is one job: Apple's Command Line Tools when a macOS tool needs them, the downloads, the setup commands and the runner plugin's own preparation. Plugins with a Python backend run on the catalog's Python. Anything a declaration contains that this version cannot handle is shown as a warning instead of being ignored silently.
+A course can also run setup commands with its tools, for example `"setup": [{"label": "Python packages", "command": ["uv", "sync"]}]`. In arguments, `${env}` is the course's environment folder and `${course}` the course folder. Setting up a course is one job: Apple's Command Line Tools when a macOS tool needs them, the downloads, the setup commands and the runner plugin's own preparation. Plugins with a Python backend run on the catalog's Python, and find the tools through `B2COURSE_TOOL_PATH`. Anything a declaration contains that this version cannot handle is shown as a warning instead of being ignored silently.
+
+Before publishing a course or plugin that defines its own tool, check every platform's file: `b2course deps verify --from course.json --all-platforms` downloads each one, checks the SHA-256, unpacks it and reads the program's header to confirm the OS and architecture.
+
+## Checking a course
+
+Copy [`templates/course-ci.yml`](templates/course-ci.yml) into a course repository as `.github/workflows/b2course.yml`. On every push it downloads a pinned B2Course release on Windows, macOS and Linux and runs `b2course ci`, which sets the course up like the **Set up** button and checks that every exercise's `solution/` passes its `tests/` and its `starter/` does not. A fourth job checks the tools the course defines itself for every platform.
+
+Run the same check locally with `b2course ci path/to/course`.
+
+A plugin declares its own test in `plugin.json`, for example `"self_test": {"command": ["python3", "tests/test_cpp_runner.py"]}`. `b2course plugin-test <id>` installs the plugin's tools and runs it with only those tools.
 
 ## Reported limitations
 
@@ -245,11 +258,15 @@ When an assistant meets something B2Course does not support yet, it records it w
 | `plugins/` | Bundled plugins: `cpp-runner`, `go-runner`, `interview-drill`, `condensed-style` |
 | `openapi/openapi.yaml` | OpenAPI 3.1 contract for the API |
 | `scripts/` | Release packaging, smoke test and installers |
+| `templates/` | CI workflow for course repositories |
+| `tests/fixtures/` | Small courses used by the smoke test and CI |
 | `courses/` | Local course folder (courses live in their own repositories) |
 
 ## Releases and CI
 
 Every push and pull request runs the backend tests, the frontend typecheck, builds for all five targets and a smoke test on Linux, Windows and macOS. It also builds the desktop installers for Linux (x86_64, ARM64), Windows (x86_64) and macOS (Apple Silicon). Pushing a version tag such as `v0.2.0` publishes the archives, the installers and `SHA256SUMS` as a GitHub Release.
+
+Two more workflows cover the tools, with no tool-specific code. **Tools** installs every catalog entry on Windows, macOS and Linux, runs each one's `check`, runs every plugin's self-test and checks a small course with `b2course ci`. **Catalog** downloads every entry for every platform and verifies it without running it, when the catalog changes and once a week.
 
 To build the release archives locally:
 

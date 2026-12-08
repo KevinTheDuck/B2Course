@@ -737,8 +737,6 @@ export interface ImportCourseResponse extends CourseSummary {
 /** One way to install a dependency on this platform. */
 export type DependencyOption =
   | { type: "archive"; version: string; host: string; url: string; source: string; size: number }
-  | { type: "package"; manager: string; command: string; available: boolean }
-  | { type: "plugin"; plugin: string; label: string }
   | { type: "manual"; url: string; label: string };
 
 /** A dependency a course needs (declared by the course or one of its plugins). */

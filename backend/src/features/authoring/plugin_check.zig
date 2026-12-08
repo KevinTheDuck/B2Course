@@ -8,7 +8,9 @@ const json_util = @import("../../core/json_util.zig");
 const manifest_mod = @import("../plugins/manifest.zig");
 const plugin_registry = @import("../plugins/registry.zig");
 const plugin_rpc = @import("../plugins/rpc_client.zig");
+const deps_lint = @import("../deps/lint.zig");
 const deps_spec = @import("../deps/spec.zig");
+const deps_runtime = @import("../deps/runtime.zig");
 const deps_catalog = @import("../deps/catalog.zig");
 
 pub const GUIDE =
@@ -18,7 +20,7 @@ pub const GUIDE =
     \\## Capabilities (list them in "capabilities")
     \\- runner: runs and tests learners' code for one language/toolchain (the Run/Test buttons, labs, the playground, "Try" on code blocks).
     \\- course-kit: offers a course KIND in Author → New → Kind (via a "kit" section). Usually the same plugin as the runner.
-    \\- env-manager: reports/sets up what the runner needs (env/check, env/setup, env/cleanup) for the course's Environment dialog.
+    \\- env-manager: the plugin's own preparation for a course (env/check, env/setup, env/cleanup), e.g. building a module cache. The app installs and checks the tools itself.
     \\- lesson-block: a custom interactive block in lessons (`:::plugin:<id>:<type>{id=".."}` + JSON body), rendered by frontend/index.js.
     \\- authoring-style-override: replaces the default verbatim writing style; put the full style rules in "authoring_prompt".
     \\- authoring-hook: extra instructions for authoring agents in "authoring_prompt" (e.g. "add 2 interview questions per chapter").
@@ -27,6 +29,7 @@ pub const GUIDE =
     \\{"id":"python-runner","name":"Python Runner","version":"0.1.0","description":"One sentence.",
     \\ "capabilities":["runner","env-manager","course-kit"],
     \\ "backend":{"command":["python3","backend/runner.py"],"protocol":"json-rpc-stdio","timeout_ms":120000},
+    \\ "requires":["python"],"self_test":{"command":["python3","tests/test_python_runner.py"]},
     \\ "runner":{"language":"python","profiles":["default"],"default_profile":"default","verification":"solution-passes-starter-fails"},
     \\ "kit":{"name":"Python book","description":"...","language":"python","course_description":"...",
     \\        "plugins":["python-runner","interview-drill"],"runner_profiles":["default"],
@@ -35,20 +38,22 @@ pub const GUIDE =
     \\Optional: "blocks":[{"type":"question","title":"...","required_fields":["prompt"]}], "frontend":{"entry":"frontend/index.js"}, "authoring_prompt":"...".
     \\A declarative runner needs no backend: "runner":{..., "declarative":{"run_cmd":["python3","main.py"],"test_cmd":["python3","-m","unittest"],"timeout_ms":15000}}.
     \\
-    \\## Dependencies ("requires") — declare every tool the plugin needs
-    \\Learners get Ready/Missing status and one-click installs in the Environment dialog. The host is generic: any tool (a compiler, Node, Blender, LaTeX…) uses the same schema. Python for "python3" backends is implied; don't declare it unless you need a newer version.
-    \\"requires":[{"id":"go","label":"Go toolchain","min_version":"1.22","description":"Why it is needed.",
-    \\  "check":{"command":["go","version"],"version_after":"go"},            // or an array of alternatives; or {"plugin":"self"} to answer deps/check yourself
-    \\  "install":[
-    \\    {"type":"archive","version":"1.27.4","source":"go.dev","platforms":{"linux-x86_64":{"url":"https://…tar.gz","sha256":"<64 hex>","size":70680823,"bin":["go/bin"]}}},
-    \\    {"type":"package","winget":"GoLang.Go","brew":"go","apt":"golang-go","dnf":"golang","pacman":"go"},   // shown as a command for the learner to run
-    \\    {"type":"plugin","label":"Install with rustup"},                     // your backend's deps/install (below)
-    \\    {"type":"manual","url":"https://go.dev/dl/"}]}]
-    \\Platforms: linux-x86_64, linux-arm64, windows-x86_64, windows-arm64, macos-x86_64, macos-arm64. Archives must be https with the publisher's real sha256 copied from the publisher's checksum list (never invent or guess one; if you can't get it, offer only package + manual); .tar.gz/.tgz/.tar.xz/.zip; "bin" = folders inside the archive that hold the programs.
-    \\Choosing recipes: a self-contained archive when the publisher ships one that works by putting its bin folder on PATH (Go, Node, Zig, CMake); a "plugin" recipe when the tool needs its own installer or extra setup (rustup, a Blender add-on, a pip package); always add "package" ids for the managers you know and a "manual" link.
-    \\deps/install params {"id","platform","min_version","install_dir"} -> {"ok":bool,"message":str,"version":str,"bin":["rel/path"],"env":{"NAME":"${dir}/rel"}}. Install ONLY inside install_dir, without admin rights; "bin" and "env" are relative to it (${dir} = install_dir) and are applied to every plugin process afterwards. Example: rustup-init -y --no-modify-path --profile minimal with CARGO_HOME=install_dir/cargo and RUSTUP_HOME=install_dir/rustup, then return "bin":["cargo/bin"],"env":{"CARGO_HOME":"${dir}/cargo","RUSTUP_HOME":"${dir}/rustup"}. deps/install may download (it runs only when the learner clicks Install); runner/* methods never may.
-    \\deps/check params {"id","platform"} -> {"found":bool,"version":str,"detail":str} when "check" is {"plugin":"self"}.
-    \\Installed tools are on PATH for every plugin process, so call them by name. A course can add its own "requires" in course.json with the same schema (for tools a particular course needs beyond its plugins).
+    \\## Dependencies ("requires")
+    \\Every tool comes from the B2Course tool catalog: the publisher's own portable build, pinned by version and sha256, unpacked into the app's data folder. Nothing is installed system-wide, and tools already on the computer are never used. One Set up button installs everything a course needs.
+    \\- List catalog ids: "requires":["cxx"] or ["blender@4.5"]. With options: {"id":"go","min_version":"1.22","optional":true}. The ids are in "catalog" below. Python for a "python3" backend is provided; declare "python" only when learners' code needs it too (a Python runner).
+    \\- A tool the catalog lacks: define the whole entry, in the same shape as a catalog entry:
+    \\  {"id":"mytool","version":"2.1.0","label":"My Tool 2.1","check":{"command":["mytool","--version"],"version_after":"mytool"},
+    \\   "files":{"linux-x86_64":{"url":"https://…/mytool-2.1.0-linux-x64.tar.gz","sha256":"<64 hex>","size":12345678,"bin":["mytool-2.1.0/bin"]}, …one per platform},
+    \\   "env":{"MYTOOL_CONFIG":"${env}/mytool"},"os_components":{"macos":["command-line-tools"]}}
+    \\  Platforms: linux-x86_64, linux-arm64, windows-x86_64, windows-arm64, macos-x86_64, macos-arm64; cover every one the publisher builds. Use only the publisher's portable build (.tar.gz, .tgz, .tar.xz, .zip, .dmg, .AppImage), never an installer, with the real sha256 from the publisher's checksum list (never invent or guess one). "bin" = folders inside the archive that hold the programs. In "env", ${dir} is the tool's folder and ${env} the course's environment folder: point tool settings there so a course never touches the learner's own setup. "os_components" is only for the OS's own parts (macOS Command Line Tools for anything that compiles native code).
+    \\  Then check every platform: b2course deps verify --from plugin.json --all-platforms (downloads each file, checks the sha256, unpacks it, reads the program's header).
+    \\- Installer-only proprietary software (e.g. MATLAB) is manual; learners install it themselves: {"id":"matlab","label":"MATLAB","check":{"command":["matlab","-batch","version"]},"install":[{"type":"manual","url":"https://…"}]}.
+    \\- Removed in 0.3.0: "package" (winget/brew/apt…), "plugin" (deps/install) and "archive" recipes. Use a catalog id or a whole entry.
+    \\Plugin processes find the tools in the folders listed in B2COURSE_TOOL_PATH (they are also first on PATH). Use only those; never fall back to programs on the computer.
+    \\A course can add its own "requires" in course.json the same way, plus "setup" commands that run once after the tools are installed, with only those tools: "setup":[{"label":"Install Python packages","command":["uv","sync","--frozen"]}] (${env} = the course's environment folder, ${course} = the course folder).
+    \\
+    \\## Self-test ("self_test")
+    \\"self_test":{"command":["python3","tests/test_<plugin>.py"]} runs in the plugin folder with the plugin's tools: b2course plugin-test <id>. B2Course's CI runs it on Windows, macOS and Linux. Start Python subprocesses with sys.executable (Windows has no python3), and test your own templates: solution passes, starter fails, a compile error gives diagnostics.
     \\
     \\## When something isn't supported
     \\If the plugin needs something B2Course can't do yet (an install method, archive format, platform, block feature, protocol field, sandbox rule), don't invent fields or silently drop it: call report_limitation with what is missing, why, and your workaround, then build with what IS supported and say so in your summary. validate_plugin lists fields the host would ignore.
@@ -111,6 +116,27 @@ pub fn guideJsonAlloc(gpa: Allocator, io: std.Io, plugins_dir: []const u8) ![]u8
             const rel = try std.fmt.allocPrint(gpa, "{s}/{s}", .{ p.id, e.path });
             defer gpa.free(rel);
             try json_util.writeJsonString(w, rel);
+        }
+        try w.writeAll("]}");
+    }
+    try w.writeAll("],\"catalog\":[");
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const tools = deps_catalog.load(arena.allocator(), deps_spec.platform_key) catch &.{};
+    var seen: usize = 0;
+    for (tools) |t| {
+        if (seen > 0) try w.writeByte(',');
+        seen += 1;
+        try w.writeAll("{\"id\":");
+        try json_util.writeJsonString(w, t.id);
+        try w.writeAll(",\"version\":");
+        try json_util.writeJsonString(w, t.version);
+        try w.writeAll(",\"label\":");
+        try json_util.writeJsonString(w, t.label);
+        try w.writeAll(",\"platforms\":[");
+        for (t.platforms, 0..) |pl, j| {
+            if (j > 0) try w.writeByte(',');
+            try json_util.writeJsonString(w, pl);
         }
         try w.writeAll("]}");
     }
@@ -198,11 +224,20 @@ pub fn validateJsonAlloc(gpa: Allocator, io: std.Io, plugins_dir: []const u8, da
 
         var cmd: std.ArrayList([]const u8) = .empty;
         defer cmd.deinit(gpa);
-        if (builtin.os.tag == .linux and haveBwrap(gpa, io)) {
+        // The backend's program is resolved first (python3 -> the private Python): the sandbox
+        // program itself is the system's bwrap, given by absolute path.
+        var prep = deps_runtime.prepare(gpa, io, m.backend.?.command) catch |err| {
+            try errors.append(gpa, try std.fmt.allocPrint(gpa, "backend {s}: {s}. Set up a course that uses this plugin, or install its tools (b2course deps install <id>).", .{ m.backend.?.command[0], @errorName(err) }));
+            break :blk;
+        };
+        defer prep.deinit(gpa);
+        const bwrap_path = if (builtin.os.tag == .linux) try findBwrap(gpa, io) else null;
+        defer if (bwrap_path) |p| gpa.free(p);
+        if (bwrap_path) |bw| {
             sandboxed = true;
-            try cmd.appendSlice(gpa, &.{ "bwrap", "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--bind", dir, dir, "--bind", work, work, "--unshare-net", "--die-with-parent", "--new-session" });
+            try cmd.appendSlice(gpa, &.{ bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp", "--bind", dir, dir, "--bind", work, work, "--unshare-net", "--die-with-parent", "--new-session" });
         }
-        try cmd.appendSlice(gpa, m.backend.?.command);
+        try cmd.appendSlice(gpa, prep.argv);
         var sm = m;
         sm.backend = .{ .command = cmd.items, .protocol = m.backend.?.protocol, .timeout_ms = m.backend.?.timeout_ms };
 
@@ -267,18 +302,22 @@ fn dirExists(io: std.Io, p: []const u8) bool {
     return true;
 }
 
-fn haveBwrap(gpa: Allocator, io: std.Io) bool {
-    const res = std.process.run(gpa, io, .{
-        .argv = &.{ "bwrap", "--version" },
-        .stdout_limit = .limited(4096),
-        .stderr_limit = .limited(4096),
-    }) catch return false;
-    defer gpa.free(res.stdout);
-    defer gpa.free(res.stderr);
-    return switch (res.term) {
-        .exited => |c| c == 0,
-        else => false,
-    };
+/// The system's bubblewrap (the sandbox, not a course tool), when it is installed and works.
+fn findBwrap(gpa: Allocator, io: std.Io) !?[]u8 {
+    for ([_][]const u8{ "/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap" }) |p| {
+        const res = std.process.run(gpa, io, .{
+            .argv = &.{ p, "--version" },
+            .stdout_limit = .limited(4096),
+            .stderr_limit = .limited(4096),
+        }) catch continue;
+        defer gpa.free(res.stdout);
+        defer gpa.free(res.stderr);
+        switch (res.term) {
+            .exited => |c| if (c == 0) return try gpa.dupe(u8, p),
+            else => {},
+        }
+    }
+    return null;
 }
 
 fn runTemplate(
@@ -337,9 +376,7 @@ fn runTemplate(
     return passed;
 }
 
-const known_platforms = [_][]const u8{ "linux-x86_64", "linux-arm64", "windows-x86_64", "windows-arm64", "macos-x86_64", "macos-arm64" };
-
-/// Checks the plugin's `requires` declarations (see the guide's Dependencies section).
+/// Checks the plugin's `requires` (every platform, nothing downloaded) and its `self_test`.
 fn checkRequires(
     gpa: Allocator,
     io: std.Io,
@@ -355,62 +392,35 @@ fn checkRequires(
     const path = try std.fs.path.join(a, &.{ dir, "plugin.json" });
     const raw = std.Io.Dir.cwd().readFileAlloc(io, path, a, .limited(2 * 1024 * 1024)) catch return;
     const root = std.json.parseFromSliceLeaky(std.json.Value, a, raw, .{}) catch return;
-    // Anything the host would ignore (unknown install type, format, field…): say so, and how to raise it.
-    {
-        var list: std.ArrayList(deps_spec.Requirement) = .empty;
-        var warns: std.ArrayList(deps_spec.Warning) = .empty;
-        try deps_spec.collect(a, &list, root, "plugin", &warns);
-        for (warns.items) |wa| if (wa.unsupported) {
-            try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: {s}. B2Course ignores this today; if the plugin really needs it, call report_limitation (area \"dependencies\") and use a supported recipe meanwhile.", .{ wa.dep_id, wa.text }));
-        };
+
+    if (json_util.getObjArray(root, "requires")) |arr| {
+        const issues = try deps_lint.check(a, root, "plugin", false);
+        for (issues) |i| try (if (i.severity == .@"error") errors else warnings).append(gpa, try std.fmt.allocPrint(gpa, "requires {s}", .{i.text}));
+        try checks.append(gpa, try std.fmt.allocPrint(gpa, "requires: {d} declared, {d} issue(s)", .{ arr.len, issues.len }));
+    } else if (is_runner) {
+        try warnings.append(gpa, try gpa.dupe(u8, "Runner without \"requires\": list the catalog tools it needs (e.g. \"requires\":[\"go\"]) so courses set them up."));
     }
-    const arr = json_util.getObjArray(root, "requires") orelse {
-        if (is_runner) try warnings.append(gpa, try gpa.dupe(u8, "Runner without \"requires\": declare the toolchain it needs so learners get a status and an install button."));
+
+    const st = root.object.get("self_test") orelse {
+        if (is_runner) try warnings.append(gpa, try gpa.dupe(u8, "No \"self_test\": add {\"command\":[\"python3\",\"tests/test_<plugin>.py\"]} so CI can test the plugin on every OS (b2course plugin-test)."));
         return;
     };
-    for (arr, 0..) |item, i| {
-        if (item == .string) {
-            // A catalog tool id, optionally "id@version".
-            if (deps_catalog.parseRef(item.string) == null)
-                try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires[{d}]: \"{s}\" is not a tool id like \"cxx\" or \"blender@4.5\"", .{ i, item.string }));
-            continue;
-        }
-        const id = json_util.getObjString(item, "id") orelse "";
-        if (!deps_spec.isSafeDepId(id)) {
-            try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires[{d}]: \"id\" must be lowercase letters, digits, - _ . + (got \"{s}\")", .{ i, id }));
-            continue;
-        }
-        if (item.object.get("check") == null) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: no \"check\", so its status can't be shown.", .{id}));
-        const install = json_util.getObjArray(item, "install") orelse &.{};
-        if (install.len == 0) try warnings.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: no \"install\" recipes; add at least a \"manual\" link.", .{id}));
-        for (install) |rec| {
-            const kind = json_util.getObjString(rec, "type") orelse "";
-            if (std.mem.eql(u8, kind, "archive")) {
-                const version = json_util.getObjString(rec, "version") orelse "";
-                if (!deps_spec.isSafeDepId(version)) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: archive needs a \"version\" like \"1.27.4\".", .{id}));
-                const platforms = if (rec.object.get("platforms")) |pv| (if (pv == .object) pv.object else null) else null;
-                const plats = platforms orelse {
-                    try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: archive needs \"platforms\".", .{id}));
-                    continue;
-                };
-                var it = plats.iterator();
-                while (it.next()) |kv| {
-                    var known = false;
-                    for (known_platforms) |kp| if (std.mem.eql(u8, kp, kv.key_ptr.*)) {
-                        known = true;
-                    };
-                    const t = kv.value_ptr.*;
-                    const url = json_util.getObjString(t, "url") orelse "";
-                    const sha = json_util.getObjString(t, "sha256") orelse "";
-                    if (!std.mem.startsWith(u8, url, "https://")) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s} ({s}): archive url must be https.", .{ id, kv.key_ptr.* }));
-                    var hex_ok = sha.len == 64;
-                    for (sha) |c| if (!std.ascii.isHex(c)) {
-                        hex_ok = false;
-                    };
-                    if (!hex_ok) try errors.append(gpa, try std.fmt.allocPrint(gpa, "requires {s} ({s}): \"sha256\" must be the publisher's 64-hex checksum.", .{ id, kv.key_ptr.* }));
-                }
-            }
-        }
-        try checks.append(gpa, try std.fmt.allocPrint(gpa, "requires {s}: declared", .{id}));
+    const argv = json_util.cloneStringArray(a, st, "command") catch &.{};
+    if (argv.len == 0) {
+        try errors.append(gpa, try gpa.dupe(u8, "self_test needs a \"command\" array, e.g. [\"python3\",\"tests/test_<plugin>.py\"]."));
+        return;
     }
+    const prog = argv[0];
+    if (!std.mem.eql(u8, prog, "python3") and !std.mem.eql(u8, prog, "python") and deps_catalog.parseRef(prog) == null)
+        try errors.append(gpa, try std.fmt.allocPrint(gpa, "self_test: \"{s}\" must be python3 or the program of a required catalog tool.", .{prog}));
+    for (argv[1..]) |arg| {
+        // A relative path to a file in the plugin (the test script) must exist.
+        if (std.mem.indexOfScalar(u8, arg, '/') == null or std.fs.path.isAbsolute(arg)) continue;
+        const p = try std.fs.path.join(a, &.{ dir, arg });
+        _ = std.Io.Dir.cwd().statFile(io, p, .{}) catch {
+            try errors.append(gpa, try std.fmt.allocPrint(gpa, "self_test: {s} not found in the plugin folder.", .{arg}));
+            continue;
+        };
+    }
+    try checks.append(gpa, try std.fmt.allocPrint(gpa, "self_test: {s}", .{try std.mem.join(a, " ", argv)}));
 }

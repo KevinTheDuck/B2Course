@@ -188,6 +188,63 @@ paths:
         "404":
           $ref: "#/components/responses/NotFound"
 
+  /api/v1/courses/{courseId}/setup:
+    get:
+      tags: [Courses]
+      operationId: getCourseSetup
+      summary: What setting the course up would do (steps and download size), without doing it
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: Setup plan
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseSetupPlan"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    post:
+      tags: [Courses]
+      operationId: startCourseSetup
+      summary: Set up everything the course needs (OS parts, tool downloads, setup commands, runner preparation) as one job
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      responses:
+        "200":
+          description: The job (an already running job for this course is returned)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id:
+                    type: integer
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/setup/jobs/{jobId}:
+    get:
+      tags: [Courses]
+      operationId: getSetupJob
+      summary: A setup job's steps and combined progress
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Setup job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseSetupJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
   /api/v1/courses/{courseId}/environment:
     get:
       tags: [Courses]
@@ -1386,6 +1443,81 @@ components:
         detail:
           type: string
 
+    SetupStep:
+      type: object
+      required: [kind, id, label, optional, state, phase, received, total, url, command, message]
+      properties:
+        kind:
+          type: string
+          enum: [os_component, tool, manual, command, prepare]
+        id:
+          type: string
+        label:
+          type: string
+        optional:
+          type: boolean
+        state:
+          type: string
+          enum: [pending, running, done, failed, skipped, waiting]
+        phase:
+          type: string
+          description: Tools while running - download, verify, extract or finish
+        received:
+          type: integer
+        total:
+          type: integer
+          description: Tools - download size in bytes
+        url:
+          type: string
+          description: Manual software - its download page
+        command:
+          type: string
+          description: Setup commands - the command line
+        message:
+          type: string
+    CourseSetupPlan:
+      type: object
+      required: [course_id, job_id, ready, total, steps, warnings]
+      properties:
+        course_id:
+          type: string
+        job_id:
+          type: [integer, "null"]
+          description: A setup job already running for this course
+        ready:
+          type: boolean
+        total:
+          type: integer
+          description: Bytes to download
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetupStep"
+        warnings:
+          type: array
+          items:
+            type: string
+    CourseSetupJob:
+      type: object
+      required: [job_id, course_id, state, ready, received, total, steps]
+      properties:
+        job_id:
+          type: integer
+        course_id:
+          type: string
+        state:
+          type: string
+          enum: [running, done, failed]
+        ready:
+          type: boolean
+        received:
+          type: integer
+        total:
+          type: integer
+        steps:
+          type: array
+          items:
+            $ref: "#/components/schemas/SetupStep"
     CourseEnvironmentStatus:
       type: object
       required: [course_id, ready, runner_plugin, sandbox_mode, env_dir, env_disk_bytes, workspace_disk_bytes, notes, missing_plugins, items, actions_needed]

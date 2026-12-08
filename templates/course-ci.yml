@@ -8,7 +8,9 @@
 #      B2Course catalog, the course's own `setup` commands, the runner's preparation,
 #   3. checks every chapter: the course validates, every exercise's solution/ passes its tests/,
 #      and its starter/ does not.
-# The job summary shows a table per OS. Raise B2COURSE_VERSION when you move to a newer B2Course.
+# One more Linux job checks the tools course.json defines itself (whole entries with "files") for
+# every platform: download, sha256, unpack, program header. Nothing is run.
+# The job summary shows a table per job. Raise B2COURSE_VERSION when you move to a newer B2Course.
 name: B2Course
 
 on:
@@ -29,14 +31,15 @@ env:
 
 jobs:
   check:
-    name: Course check (${{ matrix.target }})
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, target: linux-x86_64, ext: tar.gz }
-          - { os: windows-latest, target: windows-x86_64, ext: zip }
-          - { os: macos-latest, target: macos-arm64, ext: tar.gz }
+          - { name: Course check (Linux), os: ubuntu-latest, target: linux-x86_64, ext: tar.gz, job: course }
+          - { name: Course check (Windows), os: windows-latest, target: windows-x86_64, ext: zip, job: course }
+          - { name: Course check (macOS), os: macos-latest, target: macos-arm64, ext: tar.gz, job: course }
+          - { name: Course tools (all platforms), os: ubuntu-latest, target: linux-x86_64, ext: tar.gz, job: tools }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -60,6 +63,13 @@ jobs:
           echo "B2C_HOME=$PWD/$PKG" >> "$GITHUB_ENV"
 
       - name: Set up the course and check every exercise
+        if: matrix.job == 'course'
         run: |
           "$B2C_HOME/b2course" --data-dir "$RUNNER_TEMP/b2c-data" --plugins-dir "$B2C_HOME/plugins" \
             ci "$GITHUB_WORKSPACE" --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the tools course.json defines, for every platform
+        if: matrix.job == 'tools'
+        run: |
+          "$B2C_HOME/b2course" --data-dir "$RUNNER_TEMP/b2c-data" \
+            deps verify --from "$GITHUB_WORKSPACE/course.json" --all-platforms --markdown | tee -a "$GITHUB_STEP_SUMMARY"
