@@ -141,14 +141,6 @@ defineExpose({
       </button>
 
       <span style="flex: 1" />
-      <span
-        v-if="ws.lastResult?.sandbox_mode"
-        class="chip mono"
-        style="margin-bottom: 4px"
-        title="Active runtime execution isolation"
-      >
-        {{ ws.lastResult.sandbox_mode }}
-      </span>
       <span class="label mono" style="padding: 0 8px 6px">
         {{ ws.runningKind ? "running…" : ws.lastResult ? `${ws.lastResult.duration_ms} ms` : "" }}
       </span>
@@ -187,7 +179,7 @@ defineExpose({
       <!-- PROBLEMS -->
       <template v-else-if="ws.outTab === 'diag'">
         <div v-if="diags.length === 0" class="empty">
-          {{ ws.lastResult ? "No compile problems" : "Run or Test to check diagnostics" }}
+          {{ ws.lastResult ? "No compile problems" : "Run or test your code to see problems here" }}
         </div>
         <button
           v-for="(d, idx) in diags"
@@ -224,9 +216,9 @@ defineExpose({
 
         <div v-if="ws.solutionFiles.length > 0" style="margin-top: 10px">
           <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; gap: 8px">
-            <span class="label mono">Solution unlocked ({{ ws.solutionFiles.length }} files)</span>
+            <span class="label mono">Solution ({{ ws.solutionFiles.length }} {{ ws.solutionFiles.length === 1 ? "file" : "files" }})</span>
             <button type="button" class="btn sm btn-primary" @click="ws.applySolutionToWorkspace()">
-              Apply solution to workspace
+              Use this solution
             </button>
           </div>
           <div v-for="sf in ws.solutionFiles" :key="sf.path" class="codeblock" style="margin-bottom: 10px">

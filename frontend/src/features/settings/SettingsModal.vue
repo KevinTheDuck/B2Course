@@ -15,6 +15,9 @@ import ThemeEditor from "@/features/settings/ThemeEditor.vue";
 import ThemePackCaption from "@/features/settings/ThemePackCaption.vue";
 import type { ThemePackMeta } from "@/features/settings/themePacks";
 import { usePluginsStore } from "@/features/plugins/store";
+import { useUpdatesStore } from "@/features/updates/store";
+import { useCoursesStore } from "@/features/courses/store";
+import type { CourseUpdateStatus } from "@b2course/api-client";
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (e: "close"): void }>();
@@ -22,6 +25,56 @@ const emit = defineEmits<{ (e: "close"): void }>();
 const settings = useSettingsStore();
 const toast = useToastStore();
 const pluginsStore = usePluginsStore();
+const updates = useUpdatesStore();
+const coursesStore = useCoursesStore();
+
+const appLine = computed(() => {
+  const a = updates.app;
+  if (!a) return updates.checkingApp ? "Checking…" : "Not checked yet";
+  if (a.installed) return "Restart B2Course to finish updating.";
+  if (a.available) return `Version ${a.latest} is available.`;
+  if (a.error) return a.error;
+  return "You're up to date.";
+});
+
+/** Courses that can be updated online (the ones that can't aren't listed). */
+const gitCourses = computed(() => Object.values(updates.courseStatus).filter((s) => s.state !== "no_upstream"));
+function courseTitle(id: string): string {
+  return coursesStore.courses.find((c) => c.id === id)?.title ?? id;
+}
+function courseStateText(s: CourseUpdateStatus): string {
+  switch (s.state) {
+    case "up_to_date":
+      return "Up to date";
+    case "available":
+      return "Update available";
+    case "local_changes":
+    case "ahead":
+    case "diverged":
+      return "Changed on this computer";
+    case "needs_token":
+      return "Private";
+    default:
+      return "Couldn't check";
+  }
+}
+
+/** Which private course has its access-token field open, and what's typed in it. */
+const tokenFor = ref("");
+const tokenValue = ref("");
+function openToken(id: string) {
+  tokenFor.value = tokenFor.value === id ? "" : id;
+  tokenValue.value = "";
+}
+async function updateWithToken(id: string) {
+  const token = tokenValue.value.trim();
+  if (!token) return;
+  const res = await updates.updateCourse(id, token);
+  if (res) {
+    tokenFor.value = "";
+    tokenValue.value = "";
+  }
+}
 
 /** Every profile any installed runner plugin offers (profiles are plugin-defined, not built in). */
 const knownProfiles = computed(() => {
@@ -31,7 +84,7 @@ const knownProfiles = computed(() => {
   return [...set];
 });
 
-type CategoryId = "appearance" | "editor" | "vim" | "reader" | "runner";
+type CategoryId = "appearance" | "editor" | "vim" | "reader" | "runner" | "updates";
 const activeCat = ref<CategoryId>("appearance");
 const viewMode = ref<"ui" | "json">("ui");
 const query = ref("");
@@ -60,6 +113,7 @@ watch(
   () => props.open,
   (open) => {
     if (!open) editing.value = null;
+    else if (!updates.app && !updates.checkingApp) void updates.checkAll(false);
   }
 );
 
@@ -72,7 +126,8 @@ const categories: Array<{ id: CategoryId; label: string; keys: string }> = [
   { id: "editor", label: "Editor", keys: "font size tab cursor relative line numbers soft wrap" },
   { id: "vim", label: "Vim", keys: "vim motion modal leader keymap navigation" },
   { id: "reader", label: "Reader", keys: "focus full view estimated minutes auto workspace diagram why" },
-  { id: "runner", label: "Runner", keys: "default preferred profile test on save api base url" },
+  { id: "runner", label: "Labs", keys: "lab mode default preferred profile test on save" },
+  { id: "updates", label: "Updates", keys: "update version release git course check automatically" },
 ];
 
 const accents: Array<{ id: AccentName; label: string; color: string }> = [
@@ -99,8 +154,8 @@ const codeFonts: Array<{ id: CodeFont; label: string; ff: string }> = [
 const keymapRows = computed(() => {
   const L = settings.leaderLabel;
   return [
-    { keys: ["g 1..5", "gt / gT"], label: "Jump between pages (gl Library, gc Course, gs Studio, gp Plugins, ga Pipeline)" },
-    { keys: ["Ctrl+w", "h / j / k / l"], label: "Move focus between Studio panes (works inside CodeMirror too)" },
+    { keys: ["g 1..5", "gt / gT"], label: "Jump between pages (gl Library, gc Course, gs Studio, gp Plugins, ga Author)" },
+    { keys: ["Ctrl+w", "h / j / k / l"], label: "Move focus between Studio panels (also inside the code editor)" },
     { keys: [L, "e"], label: "Open & focus File Tree (press again when focused to close)" },
     { keys: ["j / k", "Enter"], label: "Move selection in File Tree, Steps rail, Lists, Output & scroll Reader" },
     { keys: ["a / A / r / d"], label: "New file / New folder / Rename / Delete inside focused File Tree" },
@@ -411,7 +466,7 @@ async function copyJson() {
 
             <!-- EDITOR -->
             <template v-if="showCat('editor', 'font code size tab cursor relative line numbers soft wrap')">
-              <h3 class="set-h">Code Editor (CodeMirror 6)</h3>
+              <h3 class="set-h">Code editor</h3>
               <div class="set-row">
                 <div class="set-text"><div class="set-label">Code font</div></div>
                 <div class="set-ctl">
@@ -520,7 +575,7 @@ async function copyJson() {
                 <div class="set-text">
                   <div class="set-label">Enable Vim motions</div>
                   <div class="set-desc">
-                    Enables seamless Vim across pages, panes, file tree, and CodeMirror. Turn off for standard editing.
+                    Use Vim keys everywhere: pages, panels, files and the code editor. Turn off for standard editing.
                   </div>
                 </div>
                 <div class="set-ctl">
@@ -594,7 +649,7 @@ async function copyJson() {
               </div>
 
               <div class="set-row">
-                <div class="set-text"><div class="set-label">Auto-open exercise workspace</div></div>
+                <div class="set-text"><div class="set-label">Open the lab automatically</div></div>
                 <div class="set-ctl">
                   <button
                     type="button"
@@ -623,24 +678,24 @@ async function copyJson() {
             </template>
 
             <!-- RUNNER -->
-            <template v-if="showCat('runner', 'runner profile modules headers test save api')">
-              <h3 class="set-h">Runner & Backend</h3>
+            <template v-if="showCat('runner', 'lab mode profile modules headers test save')">
+              <h3 class="set-h">Labs</h3>
               <div class="set-row">
                 <div class="set-text">
-                  <div class="set-label">Preferred runner profile</div>
-                  <div class="set-desc">Used when an exercise supports it; otherwise the course default applies</div>
+                  <div class="set-label">Preferred mode</div>
+                  <div class="set-desc">Used when a lab offers it; otherwise the course picks.</div>
                 </div>
                 <div class="set-ctl">
                   <AppSelect
                     v-model="settings.state.defaultProfile"
                     :options="[{ value: '', label: 'Course default' }, ...knownProfiles.map((p) => ({ value: p, label: p }))]"
-                    aria-label="Preferred runner profile"
+                    aria-label="Preferred mode"
                   />
                 </div>
               </div>
 
               <div class="set-row">
-                <div class="set-text"><div class="set-label">Run tests automatically on save (:w / Ctrl+S)</div></div>
+                <div class="set-text"><div class="set-label">Test my code when I save (:w / Ctrl+S)</div></div>
                 <div class="set-ctl">
                   <button
                     type="button"
@@ -653,20 +708,118 @@ async function copyJson() {
                 </div>
               </div>
 
-              <div class="set-row">
+              <!-- Only for development setups that point the page at another server; set it in the JSON view. -->
+              <div v-if="settings.state.apiBase" class="set-row">
                 <div class="set-text">
-                  <div class="set-label">Backend API base URL</div>
-                  <div class="set-desc">Leave blank when served directly by `b2course serve`</div>
+                  <div class="set-label">Server address</div>
+                  <div class="set-desc">Leave blank to use this window's server.</div>
                 </div>
                 <div class="set-ctl">
                   <input
                     v-model="settings.state.apiBase"
                     class="input mono"
                     style="width: 240px"
-                    placeholder="Same origin (default)"
-                    aria-label="API base URL"
+                    placeholder="Default"
+                    aria-label="Server address"
                   />
                 </div>
+              </div>
+            </template>
+
+            <!-- UPDATES -->
+            <template v-if="showCat('updates', 'update version release git course check automatically')">
+              <h3 class="set-h">Updates</h3>
+              <div class="set-row">
+                <div class="set-text">
+                  <div class="set-label">B2Course {{ updates.app?.current ?? "" }}</div>
+                  <div class="set-desc">{{ appLine }}</div>
+                </div>
+                <div class="set-ctl" style="display: flex; gap: 8px">
+                  <button
+                    type="button"
+                    class="btn sm"
+                    :disabled="updates.checkingApp || updates.checkingCourses"
+                    @click="updates.checkAll(true)"
+                  >
+                    <span v-if="updates.checkingApp || updates.checkingCourses" class="spinner" />
+                    Check now
+                  </button>
+                  <button v-if="updates.appAvailable" type="button" class="btn sm btn-primary" @click="updates.modalOpen = true">
+                    {{ updates.app?.installed ? "Restart" : "Update" }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="set-row">
+                <div class="set-text">
+                  <div class="set-label">Check for updates automatically</div>
+                  <div class="set-desc">Get notified when B2Course or your courses have a new version.</div>
+                </div>
+                <div class="set-ctl">
+                  <button
+                    type="button"
+                    class="sw"
+                    role="switch"
+                    aria-label="Check for updates automatically"
+                    :aria-checked="settings.state.checkUpdates ? 'true' : 'false'"
+                    @click="settings.state.checkUpdates = !settings.state.checkUpdates"
+                  />
+                </div>
+              </div>
+
+              <div class="set-row set-row-stack">
+                <div class="set-text">
+                  <div class="set-label">Courses</div>
+                  <div class="set-desc">Updating a course keeps your code and progress.</div>
+                </div>
+                <p v-if="gitCourses.length === 0" class="muted" style="margin: 0; font-size: 0.9em">
+                  {{ updates.checkingCourses ? "Checking…" : "None of your courses can be updated online." }}
+                </p>
+                <ul v-else class="upd-courses">
+                  <li v-for="s in gitCourses" :key="s.course_id">
+                    <div class="upd-row">
+                      <span class="upd-name" :title="courseTitle(s.course_id)">{{ courseTitle(s.course_id) }}</span>
+                      <span class="upd-state" :class="s.state" :title="s.message || undefined">{{ courseStateText(s) }}</span>
+                      <button
+                        v-if="s.state === 'available'"
+                        type="button"
+                        class="btn xs"
+                        :disabled="!!updates.updatingCourse"
+                        @click="updates.updateCourse(s.course_id)"
+                      >
+                        <span v-if="updates.updatingCourse === s.course_id" class="spinner" />
+                        Update
+                      </button>
+                      <button
+                        v-else-if="s.state === 'needs_token'"
+                        type="button"
+                        class="btn xs"
+                        :aria-expanded="tokenFor === s.course_id ? 'true' : 'false'"
+                        @click="openToken(s.course_id)"
+                      >
+                        {{ tokenFor === s.course_id ? "Cancel" : "Add token" }}
+                      </button>
+                    </div>
+                    <form v-if="tokenFor === s.course_id" class="upd-token" @submit.prevent="updateWithToken(s.course_id)">
+                      <input
+                        v-model="tokenValue"
+                        class="input"
+                        type="password"
+                        autocomplete="off"
+                        placeholder="Access token"
+                        aria-label="Access token"
+                      />
+                      <button type="submit" class="btn xs btn-primary" :disabled="!tokenValue.trim() || !!updates.updatingCourse">
+                        <span v-if="updates.updatingCourse === s.course_id" class="spinner" />
+                        Update
+                      </button>
+                      <p class="muted upd-hint">
+                        Create one where the course is hosted (for example, a GitHub personal access token that can read
+                        the course). It's used for this update only and isn't saved.
+                      </p>
+                    </form>
+                  </li>
+                </ul>
               </div>
             </template>
           </template>
@@ -689,6 +842,16 @@ async function copyJson() {
 <style scoped>
 .set-row-stack { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .set-row-stack .set-text { flex: none; }
+.upd-courses { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.upd-courses li { display: flex; flex-direction: column; gap: 8px; font-size: 0.92em; }
+.upd-row { display: flex; align-items: center; gap: 10px; min-height: 28px; min-width: 0; }
+.upd-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-state { flex: none; color: var(--fg-3); white-space: nowrap; }
+.upd-state.available { color: var(--info-ink); }
+.upd-state.failed, .upd-state.local_changes, .upd-state.ahead, .upd-state.diverged, .upd-state.needs_token { color: var(--warn-ink); }
+.upd-token { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
+.upd-token .input { flex: 1 1 220px; min-width: 0; }
+.upd-hint { flex-basis: 100%; margin: 0; font-size: 0.88em; line-height: 1.45; }
 .te-wrap { display: grid; grid-template-rows: 1fr; }
 .te-wrap > * { min-height: 0; }
 .te-open-enter-active,

@@ -104,7 +104,7 @@ pub fn handlePluginRpc(
     defer gpa.free(raw_resp);
 
     var rpc_parsed = std.json.parseFromSlice(std.json.Value, gpa, raw_resp, .{}) catch {
-        try http_server.sendError(gpa, req, .bad_gateway, "PLUGIN_RPC_INVALID", "Malformed JSON-RPC response from plugin", null);
+        try http_server.sendError(gpa, req, .bad_gateway, "PLUGIN_RPC_INVALID", "The plugin gave a reply B2Course couldn't read.", null);
         return;
     };
     defer rpc_parsed.deinit();

@@ -22,7 +22,7 @@ pub fn handleInvoke(
     };
 
     const ws_dir = ws_svc.ensureWorkspace(gpa, io, cfg.courses_dir, cfg.plugins_dir, cfg.data_dir, parts) catch {
-        try http_server.sendError(gpa, req, .not_found, "WORKSPACE_NOT_FOUND", "Exercise or workspace not found", ws_id);
+        try http_server.sendError(gpa, req, .not_found, "WORKSPACE_NOT_FOUND", "This lab couldn't be found. Reload the page.", ws_id);
         return;
     };
     defer gpa.free(ws_dir);

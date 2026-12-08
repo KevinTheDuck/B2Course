@@ -48,13 +48,49 @@ pub fn sendError(
     try w.writeAll("{\"error\":{\"code\":");
     try json_util.writeJsonString(w, code);
     try w.writeAll(",\"message\":");
-    try json_util.writeJsonString(w, message);
-    if (details) |d| {
+    // Handlers sometimes pass a Zig error name ("AccessDenied"); people see a sentence instead and
+    // the name goes into details.
+    const raw_name = isErrorName(message);
+    try json_util.writeJsonString(w, if (raw_name) friendlyError(message) else message);
+    if (raw_name and details == null) {
+        try w.writeAll(",\"details\":");
+        try json_util.writeJsonString(w, message);
+    } else if (details) |d| {
         try w.writeAll(",\"details\":");
         try json_util.writeJsonString(w, d);
     }
     try w.writeAll("}}");
     try sendJson(req, status, aw.writer.buffered());
+}
+
+/// "AccessDenied", "FileNotFound": one CamelCase word, as `@errorName` gives.
+fn isErrorName(text: []const u8) bool {
+    if (text.len < 3 or !std.ascii.isUpper(text[0])) return false;
+    for (text) |c| if (!std.ascii.isAlphanumeric(c)) return false;
+    for (text[1..]) |c| if (std.ascii.isLower(c)) return true;
+    return false;
+}
+
+fn friendlyError(name: []const u8) []const u8 {
+    const eql = std.mem.eql;
+    if (eql(u8, name, "AccessDenied") or eql(u8, name, "PermissionDenied") or eql(u8, name, "ReadOnlyFileSystem"))
+        return "B2Course isn't allowed to change these files.";
+    if (eql(u8, name, "NoSpaceLeft") or eql(u8, name, "DiskQuota")) return "Your disk is full. Free some space and try again.";
+    if (eql(u8, name, "FileNotFound") or eql(u8, name, "NotDir")) return "Something B2Course needs is missing. Try again.";
+    if (eql(u8, name, "OutOfMemory")) return "Your computer ran out of memory. Close some programs and try again.";
+    if (eql(u8, name, "UnknownHostName") or eql(u8, name, "ConnectionRefused") or eql(u8, name, "NetworkUnreachable") or eql(u8, name, "ConnectionTimedOut"))
+        return "Couldn't connect. Check your internet connection.";
+    if (eql(u8, name, "FileTooBig") or eql(u8, name, "StreamTooLong")) return "That file is too large.";
+    if (eql(u8, name, "InvalidZip") or eql(u8, name, "InvalidBundle") or eql(u8, name, "MissingCourseJson") or eql(u8, name, "InvalidCourseManifest") or eql(u8, name, "SyntaxError"))
+        return "This file isn't a B2Course course.";
+    return "Something went wrong. Try again.";
+}
+
+test "error names become sentences" {
+    try std.testing.expect(isErrorName("AccessDenied"));
+    try std.testing.expect(!isErrorName("Course not found"));
+    try std.testing.expect(!isErrorName("OK"));
+    try std.testing.expectEqualStrings("Something went wrong. Try again.", friendlyError("Unexpected"));
 }
 
 pub fn sendBytes(

@@ -366,7 +366,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
       toReload.find((p) => ws.files.some((f) => f.path === p)) ??
       ws.files.find((f) => !f.is_dir)?.path;
     if (first) await openFile(first, true);
-    toast.show("Workspace reset to starter files", "info");
+    toast.show("Lab reset to the starting code", "info");
   }
 
   async function execute(kind: "run" | "test") {
@@ -399,7 +399,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         );
       }
     } catch (err) {
-      toast.show(`Execution failed: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't run your code: ${(err as Error).message}`, "err");
     } finally {
       runningKind.value = null;
     }
@@ -422,7 +422,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
         res.solution_files.length > 0 ? "warn" : "info"
       );
     } catch (err) {
-      toast.show(`Could not unlock hint: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't show the hint: ${(err as Error).message}`, "err");
     }
   }
 
@@ -447,7 +447,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
     if (solutionFiles.value[0]) {
       await openFile(solutionFiles.value[0].path, true);
     }
-    toast.show("Applied solution files — run Test to verify!", "ok");
+    toast.show("Solution loaded. Run Test to check it.", "ok");
   }
 
   return {

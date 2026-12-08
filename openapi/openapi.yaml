@@ -16,6 +16,7 @@ tags:
   - name: Progress
   - name: Plugins
   - name: Pipeline
+  - name: Updates
 
 paths:
   /api/v1/health:
@@ -244,6 +245,147 @@ paths:
                 $ref: "#/components/schemas/CourseSetupJob"
         "404":
           $ref: "#/components/responses/NotFound"
+
+  /api/v1/updates/app:
+    get:
+      tags: [Updates]
+      operationId: getAppUpdate
+      summary: The newest B2Course release compared with this build (GitHub is asked at most every 6 hours unless refresh)
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1", "true"]
+      responses:
+        "200":
+          description: Update status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateStatus"
+
+  /api/v1/updates/app/install:
+    post:
+      tags: [Updates]
+      operationId: installAppUpdate
+      summary: Portable copies only. Download the newest release, verify it against SHA256SUMS and replace the app's files, keeping courses/, course-installed plugins and data
+      responses:
+        "202":
+          description: Install job started
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [job_id]
+                properties:
+                  job_id:
+                    type: integer
+        "409":
+          description: Nothing to install, or this copy can't update itself (installer, source checkout, read-only folder)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/updates/app/jobs/{jobId}:
+    get:
+      tags: [Updates]
+      operationId: getAppUpdateJob
+      summary: Progress of an app update
+      parameters:
+        - name: jobId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Update job
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppUpdateJob"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /api/v1/updates/app/restart:
+    post:
+      tags: [Updates]
+      operationId: restartApp
+      summary: Restart into the installed update on the same address (poll /api/v1/health for the new version)
+      responses:
+        "202":
+          description: Restarting
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "409":
+          description: No update is waiting for a restart
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /api/v1/updates/courses:
+    get:
+      tags: [Updates]
+      operationId: getCourseUpdates
+      summary: Every course cloned from Git, fetched and compared with its branch (cached 6 hours unless refresh)
+      parameters:
+        - name: refresh
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1", "true"]
+      responses:
+        "200":
+          description: Course update status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CourseUpdatesResponse"
+
+  /api/v1/courses/{courseId}/update:
+    post:
+      tags: [Updates]
+      operationId: updateCourse
+      summary: Move a Git course to the newest commit of its branch (reset for the app's shallow clones, fast-forward otherwise; never over local edits), then install plugins it carries
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateCourseRequest"
+      responses:
+        "200":
+          description: Updated course
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/CourseSummary"
+                  - type: object
+                    required: [updated]
+                    properties:
+                      updated:
+                        type: boolean
+                        description: False when the course was already up to date
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: >-
+            Local edits, own commits, or the repository couldn't be reached. Code COURSE_NEEDS_TOKEN when the
+            repository needs an access token (none given, or the given one can't read it).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   /api/v1/courses/{courseId}/environment:
     get:
@@ -1497,6 +1639,92 @@ components:
           type: array
           items:
             type: string
+    AppUpdateStatus:
+      type: object
+      required: [current, latest, available, install_kind, can_install, platform, release_url, checked_at, error, installed, job_id]
+      properties:
+        current:
+          type: string
+        latest:
+          type: string
+          description: Newest release, empty until a check succeeded
+        available:
+          type: boolean
+        install_kind:
+          type: string
+          enum: [portable, desktop, source]
+        can_install:
+          type: boolean
+        platform:
+          type: string
+        release_url:
+          type: string
+        checked_at:
+          type: integer
+          description: Unix seconds of the last check (0 = never)
+        error:
+          type: string
+        installed:
+          type: string
+          description: Version installed by an update and waiting for a restart (empty when none)
+        job_id:
+          type: integer
+    AppUpdateJob:
+      type: object
+      required: [job_id, state, phase, received, total, message]
+      properties:
+        job_id:
+          type: integer
+        state:
+          type: string
+          enum: [running, done, failed]
+        phase:
+          type: string
+          enum: [starting, download, verify, extract, finish]
+        received:
+          type: integer
+        total:
+          type: integer
+        message:
+          type: string
+    CourseUpdateStatus:
+      type: object
+      required: [course_id, state, behind, current, latest, latest_subject, latest_date, message]
+      properties:
+        course_id:
+          type: string
+        state:
+          type: string
+          enum: [up_to_date, available, local_changes, ahead, diverged, no_upstream, needs_token, failed]
+        behind:
+          type: integer
+          description: Commits behind; 0 when unknown (shallow copies)
+        current:
+          type: string
+        latest:
+          type: string
+        latest_subject:
+          type: string
+        latest_date:
+          type: string
+        message:
+          type: string
+    CourseUpdatesResponse:
+      type: object
+      required: [checked_at, courses]
+      properties:
+        checked_at:
+          type: integer
+        courses:
+          type: array
+          items:
+            $ref: "#/components/schemas/CourseUpdateStatus"
+    UpdateCourseRequest:
+      type: object
+      properties:
+        access_token:
+          type: string
+          description: For private repositories; used for this request only, never stored
     CourseSetupJob:
       type: object
       required: [job_id, course_id, state, ready, received, total, steps]

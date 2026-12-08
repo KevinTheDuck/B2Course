@@ -671,6 +671,12 @@
   color: var(--fg);
   background: var(--hover);
 }
+.sb-update {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--ok-ink);
+}
 .mode {
   font-family: var(--font-code);
   font-weight: 500;

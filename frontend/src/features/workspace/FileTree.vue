@@ -71,7 +71,7 @@ async function deleteSelected() {
   try {
     await ws.deleteEntry(row.path);
   } catch (err) {
-    toast.show(`Delete failed: ${(err as Error).message}`, "err");
+    toast.show(`Couldn't delete: ${(err as Error).message}`, "err");
   }
 }
 
@@ -90,7 +90,7 @@ async function commitInline() {
       await ws.renameEntry(renameTargetPath.value, val);
     }
   } catch (err) {
-    toast.show(`Action failed: ${(err as Error).message}`, "err");
+    toast.show((err as Error).message, "err");
   }
 }
 

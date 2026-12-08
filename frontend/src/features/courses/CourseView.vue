@@ -331,9 +331,9 @@ onUnmounted(() => {
 
     <ConfirmModal
       :open="confirmDeleteOpen"
-      title="Delete course completely?"
-      :message="`Removing '${courses.currentCourse?.title || courseId}' deletes its course files, isolated environment caches, coding workspaces, and SQLite progress. This cannot be undone.`"
-      confirm-label="Delete Course"
+      title="Delete course?"
+      :message="`Deletes '${courses.currentCourse?.title || courseId}' with your code and progress in it. This can't be undone.`"
+      confirm-label="Delete course"
       @cancel="confirmDeleteOpen = false"
       @confirm="handleDeleteCurrentCourse"
     />

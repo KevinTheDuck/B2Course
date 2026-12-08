@@ -18,6 +18,11 @@ import type {
   AgentSettingsUpdate,
   AgentTurnContext,
   AppConfigResponse,
+  AppUpdateJob,
+  AppUpdateStatus,
+  CourseUpdatesResponse,
+  UpdateCourseRequest,
+  UpdateCourseResponse,
   BookIndex,
   ChapterDetailResponse,
   CleanupResultResponse,
@@ -656,6 +661,38 @@ export class B2CourseClient {
     return this.request("/api/v1/activity/heartbeat", {
       method: "POST",
       body: JSON.stringify({ course_id: courseId, seconds }),
+    });
+  }
+
+  /** The newest release vs this build (checked at most every 6 hours unless `refresh`). */
+  getAppUpdate(refresh = false): Promise<AppUpdateStatus> {
+    return this.request(`/api/v1/updates/app${refresh ? "?refresh=1" : ""}`);
+  }
+
+  /** Portable copies: downloads and installs the newest release in the background. */
+  installAppUpdate(): Promise<{ job_id: number }> {
+    return this.request("/api/v1/updates/app/install", { method: "POST", body: "{}" });
+  }
+
+  getAppUpdateJob(jobId: number): Promise<AppUpdateJob> {
+    return this.request(`/api/v1/updates/app/jobs/${jobId}`);
+  }
+
+  /** Restarts into the installed update on the same address; poll getHealth for the new version. */
+  restartApp(): Promise<{ ok: boolean }> {
+    return this.request("/api/v1/updates/app/restart", { method: "POST", body: "{}" });
+  }
+
+  /** Every course cloned from Git: up to date, or what's new (cached 6 hours unless `refresh`). */
+  getCourseUpdates(refresh = false): Promise<CourseUpdatesResponse> {
+    return this.request(`/api/v1/updates/courses${refresh ? "?refresh=1" : ""}`);
+  }
+
+  /** Moves a Git course to the newest commit of its branch. */
+  updateCourse(courseId: string, body: UpdateCourseRequest = {}): Promise<UpdateCourseResponse> {
+    return this.request(`/api/v1/courses/${encodeURIComponent(courseId)}/update`, {
+      method: "POST",
+      body: JSON.stringify(body),
     });
   }
 }

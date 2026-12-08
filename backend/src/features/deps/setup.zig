@@ -206,7 +206,7 @@ fn plan(a: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const 
     }
 
     const runner = env_svc.runnerPluginIdAlloc(a, io, cfg, course_id) catch "";
-    if (runner.len > 0) try steps.append(a, .{ .kind = .prepare, .id = runner, .label = try std.fmt.allocPrint(a, "Prepare {s}", .{runner}) });
+    if (runner.len > 0) try steps.append(a, .{ .kind = .prepare, .id = runner, .label = try a.dupe(u8, "Get the course ready") });
     return .{ .steps = steps.items, .warnings = cr.warnings };
 }
 
@@ -396,7 +396,7 @@ fn runOsComponents(a: Allocator, io: std.Io, job: *Job) void {
     for (job.steps, 0..) |s, i| {
         if (s.kind != .os_component or s.state != .pending) continue;
         if (!std.mem.eql(u8, s.id, "command-line-tools")) {
-            setState(io, job, i, .failed, "B2Course cannot add this part of the OS");
+            setState(io, job, i, .failed, "B2Course can't install this one. Install it yourself, then check again");
             continue;
         }
         // Apple's own installer: opens a dialog the learner confirms. Then wait for it.
@@ -440,7 +440,7 @@ fn runTools(io: std.Io, job: *Job) void {
         for (&running) |*slot| {
             const r = slot.* orelse continue;
             const snap = install.getJob(io, r.install_id) orelse {
-                setState(io, job, r.step, .failed, "The install job was lost");
+                setState(io, job, r.step, .failed, "The download stopped. Try again");
                 slot.* = null;
                 continue;
             };
@@ -508,12 +508,12 @@ fn runCommands(a: Allocator, io: std.Io, job: *Job, tools_ok: bool) void {
             continue;
         }
         if (env == null) env = courseToolEnv(a, io, job) catch {
-            setState(io, job, i, .failed, "Could not read the installed tools");
+            setState(io, job, i, .failed, "Setup couldn't finish. Try again");
             continue;
         };
         const te = env.?;
         const program = (runtime.findExecutable(a, io, te.bins, s.argv[0]) catch null) orelse {
-            const msg = std.fmt.allocPrint(a, "\"{s}\" is not one of this course's tools; add it to \"requires\"", .{s.argv[0]}) catch "Unknown program";
+            const msg = std.fmt.allocPrint(a, "This course's setup has a mistake (it uses \"{s}\" without listing it). Let the course author know", .{s.argv[0]}) catch "Unknown program";
             setState(io, job, i, .failed, msg);
             continue;
         };
@@ -526,7 +526,7 @@ fn runCommands(a: Allocator, io: std.Io, job: *Job, tools_ok: bool) void {
         std.Io.Dir.cwd().createDirPath(io, job.env_dir) catch {};
         setState(io, job, i, .running, "");
         const map = runtime.envFor(a, te.bins, te.vars) catch {
-            setState(io, job, i, .failed, "Could not prepare the environment");
+            setState(io, job, i, .failed, "Setup couldn't finish. Try again");
             continue;
         };
         const out = process_runner.runCaptureEnv(a, io, argv.items, job.course_dir, map, command_timeout_ms, 1024 * 1024) catch |err| {
@@ -534,10 +534,10 @@ fn runCommands(a: Allocator, io: std.Io, job: *Job, tools_ok: bool) void {
             continue;
         };
         if (out.timed_out) {
-            setState(io, job, i, .failed, "Took longer than 30 minutes");
+            setState(io, job, i, .failed, "This step took too long and was stopped. Try again");
         } else if (out.exit_code != 0) {
             const why = tail(if (out.stderr.len > 0) out.stderr else out.stdout, 360);
-            setState(io, job, i, .failed, std.fmt.allocPrint(a, "Exit code {d}: {s}", .{ out.exit_code, why }) catch "Failed");
+            setState(io, job, i, .failed, std.fmt.allocPrint(a, "This step failed: {s}", .{why}) catch "Failed");
         } else {
             saveStamp(a, io, job.env_dir, s.key);
             setState(io, job, i, .done, tail(out.stdout, 200));
@@ -571,7 +571,7 @@ fn runPrepare(a: Allocator, io: std.Io, job: *Job, ok: bool) void {
             if (msg.writer.buffered().len > 0) msg.writer.writeAll("; ") catch {};
             msg.writer.writeAll(text) catch {};
         };
-        setState(io, job, i, .failed, if (msg.writer.buffered().len > 0) msg.writer.buffered() else "The runner is not ready");
+        setState(io, job, i, .failed, if (msg.writer.buffered().len > 0) msg.writer.buffered() else "The course isn't ready to run labs yet. Try again");
     }
 }
 

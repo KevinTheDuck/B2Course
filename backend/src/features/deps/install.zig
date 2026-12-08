@@ -82,35 +82,9 @@ const Work = struct {
 /// same dependency is already being installed, returns that job instead.
 pub fn start(gpa: Allocator, io: std.Io, dep_id: []const u8, version: []const u8, target: spec.ArchiveTarget, env: []const runtime.EnvVar) !u32 {
     if (!spec.isSafeDepId(dep_id) or !spec.isSafeDepId(version)) return error.InvalidId;
-
-    jobs_mutex.lockUncancelable(io);
-    if (runningFor(dep_id)) |id| {
-        jobs_mutex.unlock(io);
-        return id;
-    }
-    // Reuse a free slot, else the oldest finished one.
-    var slot: ?*Job = null;
-    for (&jobs) |*j| if (j.id == 0) {
-        slot = j;
-        break;
-    };
-    if (slot == null) {
-        var oldest: u32 = std.math.maxInt(u32);
-        for (&jobs) |*j| if (j.state != .running and j.id < oldest) {
-            oldest = j.id;
-            slot = j;
-        };
-    }
-    const job = slot orelse {
-        jobs_mutex.unlock(io);
-        return error.TooManyInstalls;
-    };
-    const id = next_job_id;
-    next_job_id += 1;
-    job.* = .{ .id = id, .total = target.size };
-    @memcpy(job.dep_id_buf[0..dep_id.len], dep_id);
-    job.dep_id_len = dep_id.len;
-    jobs_mutex.unlock(io);
+    const begun = try beginJob(io, dep_id, target.size);
+    if (!begun.new) return begun.id;
+    const id = begun.id;
 
     const work = try gpa.create(Work);
     work.* = .{ .gpa = gpa, .io = io, .job_id = id, .arena = .init(gpa), .dep_id = undefined, .version = undefined, .target = undefined, .env = undefined };
@@ -130,6 +104,46 @@ pub fn start(gpa: Allocator, io: std.Io, dep_id: []const u8, version: []const u8
     };
     t.detach();
     return id;
+}
+
+/// Takes a job slot for `dep_id` (at most 64 bytes), for work that reports progress through
+/// `fetchAndUnpack` and ends with `endJob`. When that id already has a running job, returns it with
+/// `new = false`.
+pub fn beginJob(io: std.Io, dep_id: []const u8, total: u64) !struct { id: u32, new: bool } {
+    if (dep_id.len == 0 or dep_id.len > 64) return error.InvalidId;
+    jobs_mutex.lockUncancelable(io);
+    defer jobs_mutex.unlock(io);
+    if (runningFor(dep_id)) |id| return .{ .id = id, .new = false };
+    // Reuse a free slot, else the oldest finished one.
+    var slot: ?*Job = null;
+    for (&jobs) |*j| if (j.id == 0) {
+        slot = j;
+        break;
+    };
+    if (slot == null) {
+        var oldest: u32 = std.math.maxInt(u32);
+        for (&jobs) |*j| if (j.state != .running and j.id < oldest) {
+            oldest = j.id;
+            slot = j;
+        };
+    }
+    const job = slot orelse return error.TooManyInstalls;
+    const id = next_job_id;
+    next_job_id += 1;
+    job.* = .{ .id = id, .total = total };
+    @memcpy(job.dep_id_buf[0..dep_id.len], dep_id);
+    job.dep_id_len = dep_id.len;
+    return .{ .id = id, .new = true };
+}
+
+/// Ends a job taken with `beginJob`.
+pub fn endJob(io: std.Io, id: u32, state: State, msg: []const u8) void {
+    finish(io, id, state, msg);
+}
+
+/// A user-facing sentence for an error from `fetchAndUnpack`.
+pub fn errorText(err: anyerror) []const u8 {
+    return describeError(err);
 }
 
 fn dupeStrings(a: Allocator, list: []const []const u8) ![]const []const u8 {
@@ -179,7 +193,8 @@ fn runWork(work: *Work) void {
     }
     const a = work.arena.allocator();
     installArchive(a, work.io, work.job_id, work.dep_id, work.version, work.target, work.env) catch |err| {
-        const msg = std.fmt.allocPrint(a, "{s}", .{describeError(err)}) catch "Install failed";
+        std.log.warn("installing {s} failed: {s}", .{ work.dep_id, @errorName(err) });
+        const msg = std.fmt.allocPrint(a, "{s}", .{describeError(err)}) catch "The install failed. Try again.";
         finish(work.io, work.job_id, .failed, msg);
         return;
     };
@@ -189,24 +204,26 @@ fn runWork(work: *Work) void {
 
 fn describeError(err: anyerror) []const u8 {
     return switch (err) {
-        error.ChecksumMismatch => "The download does not match its pinned SHA-256 checksum, so it was discarded.",
-        error.DownloadTooLarge => "The download is larger than allowed.",
-        error.HttpStatus => "The download server refused the request.",
-        error.UnsupportedArchive => "Unsupported file type (use .tar.gz, .tgz, .tar.xz, .zip, .dmg or .AppImage).",
-        error.BinFolderMissing => "The archive unpacked, but its bin folder was not where the catalog says.",
-        error.RenameFailed => "The archive unpacked, but a file the catalog renames was not there.",
-        error.DmgNeedsMacos => "A .dmg can only be unpacked on macOS.",
-        error.DmgAttachFailed => "macOS could not open the .dmg (hdiutil attach failed).",
-        error.CopyFailed => "Copying the app out of the .dmg failed.",
-        error.AppImageNeedsLinux => "An .AppImage can only be unpacked on Linux.",
-        error.AppImageExtractFailed => "The AppImage could not unpack itself (--appimage-extract failed).",
-        error.CorruptXz, error.TruncatedXz, error.NotXz => "The .tar.xz file is damaged.",
-        error.XzDictionaryTooLarge, error.UnsupportedXzOptions => "The .tar.xz file uses xz settings B2Course does not support.",
-        error.TarUnsupportedHeader => "The archive contains an entry type B2Course cannot unpack (for example a hard link).",
-        error.UrlNotAllowed => "Only https downloads are allowed.",
-        error.UnknownHostName, error.ConnectionRefused, error.NetworkUnreachable, error.ConnectionTimedOut => "Could not reach the download server. Check your internet connection.",
-        error.TlsInitializationFailed, error.CertificateBundleLoadFailure => "Secure connection failed (TLS / certificates).",
-        else => @errorName(err),
+        error.ChecksumMismatch => "The download was damaged, so it was thrown away. Try again.",
+        error.DownloadTooLarge => "The download is too large.",
+        error.HttpStatus => "The download isn't available right now. Try again later.",
+        error.UnsupportedArchive => "B2Course can't install this kind of file.",
+        error.BinFolderMissing => "The download didn't contain what was expected.",
+        error.RenameFailed => "The download didn't contain what was expected.",
+        error.DmgNeedsMacos => "This download only works on a Mac.",
+        error.DmgAttachFailed => "macOS couldn't open the download.",
+        error.CopyFailed => "Couldn't install from the download.",
+        error.AppImageNeedsLinux => "This download only works on Linux.",
+        error.AppImageExtractFailed => "Couldn't install from the download.",
+        error.CorruptXz, error.TruncatedXz, error.NotXz => "The download was damaged. Try again.",
+        error.XzDictionaryTooLarge, error.UnsupportedXzOptions => "B2Course can't unpack this download.",
+        error.TarUnsupportedHeader => "B2Course can't unpack this download.",
+        error.UrlNotAllowed => "This download address isn't allowed.",
+        error.UnknownHostName, error.ConnectionRefused, error.NetworkUnreachable, error.ConnectionTimedOut => "Couldn't connect. Check your internet connection.",
+        error.TlsInitializationFailed, error.CertificateBundleLoadFailure => "Couldn't make a secure connection. Check your internet connection.",
+        error.AccessDenied, error.PermissionDenied => "B2Course isn't allowed to write to its data folder.",
+        error.NoSpaceLeft => "Your disk is full. Free some space and try again.",
+        else => "The install failed. Try again.",
     };
 }
 

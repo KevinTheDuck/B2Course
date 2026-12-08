@@ -843,6 +843,19 @@ pub fn importCourseFromGit(
 /// environment-provided config (`http.extraHeader`), so it never appears in argv (process list),
 /// in the remote URL, or in the cloned repo's `.git/config`, and it is never stored.
 fn runGit(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_url: []const u8, token: []const u8) !u32 {
+    const res = try runGitCapture(gpa, io, argv, repo_url, token, 180);
+    gpa.free(res.out);
+    return res.code;
+}
+
+pub const GitResult = struct {
+    code: u32,
+    /// stdout, trimmed of the final newline; on failure stderr. Owned by the caller.
+    out: []u8,
+};
+
+/// `runGit`, also returning what git printed. `repo_url` only picks the token's user name.
+pub fn runGitCapture(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_url: []const u8, token: []const u8, timeout_s: i64) !GitResult {
     var env = try core_environ.cloneAlloc(gpa);
     defer env.deinit();
     try env.put("GIT_TERMINAL_PROMPT", "0");
@@ -876,14 +889,16 @@ fn runGit(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_url: []cons
         .environ_map = &env,
         .stdout_limit = .limited(1024 * 1024),
         .stderr_limit = .limited(1024 * 1024),
-        .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromSeconds(180), .clock = .awake } },
+        .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromSeconds(timeout_s), .clock = .awake } },
     }) catch return error.GitUnavailable;
-    defer gpa.free(res.stdout);
-    defer gpa.free(res.stderr);
-    return switch (res.term) {
+    const code: u32 = switch (res.term) {
         .exited => |c| c,
         else => 1,
     };
+    defer gpa.free(res.stdout);
+    defer gpa.free(res.stderr);
+    const keep = if (code == 0) res.stdout else res.stderr;
+    return .{ .code = code, .out = try gpa.dupe(u8, std.mem.trimEnd(u8, keep, "\r\n")) };
 }
 
 /// Unpacks a .b2c bundle into the courses folder, then installs any plugins the course carries that

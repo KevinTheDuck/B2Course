@@ -1462,6 +1462,11 @@
   margin: 0 0 10px;
   font-size: 0.84em;
 }
+/* A note that is running text (with inline code), not an icon and a line. */
+.setup-note.prose {
+  display: block;
+  line-height: 1.5;
+}
 .setup-ready {
   display: flex;
   align-items: center;

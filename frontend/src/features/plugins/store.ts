@@ -61,7 +61,7 @@ export const usePluginsStore = defineStore("plugins", () => {
         }
       }
     } catch (err) {
-      toast.show(`Failed to load plugins: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't load plugins: ${(err as Error).message}`, "err");
     } finally {
       loading.value = false;
     }

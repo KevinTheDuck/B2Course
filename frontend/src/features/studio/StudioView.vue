@@ -470,14 +470,14 @@ onUnmounted(() => {
                 class="ws-profile-seg"
                 :model-value="ws.profile"
                 :options="profileOptions"
-                aria-label="Runner profile"
+                aria-label="Mode"
                 @update:model-value="(p) => (ws.profile = p)"
               />
               <AppSelect
                 class="ws-profile-select"
                 size="sm"
                 mono
-                aria-label="Runner profile"
+                aria-label="Mode"
                 :model-value="ws.profile"
                 :options="profileOptions"
                 @update:model-value="(p) => (ws.profile = p)"
@@ -523,7 +523,7 @@ onUnmounted(() => {
               type="button"
               class="icon-sm"
               aria-label="Reset workspace"
-              title="Reset workspace"
+              title="Reset lab"
               @click="confirmReset = true"
             >
               <AppIcon name="refresh" :size="15" />
@@ -533,7 +533,7 @@ onUnmounted(() => {
               type="button"
               class="icon-sm ws-close"
               aria-label="Close workspace"
-              title="Close workspace"
+              title="Close lab"
               @click="
                 wsOpen = false;
                 wsMax = false;
@@ -550,14 +550,14 @@ onUnmounted(() => {
           class="lab-banner"
         >
           <span>
-            Current step has graded lab <code>{{ currentStepExerciseId }}</code>
+            This step has a lab
           </span>
           <button
             type="button"
             class="btn xs btn-primary"
             @click="openExercise(currentStepExerciseId)"
           >
-            Switch to Lab
+            Open lab
           </button>
         </div>
 
@@ -601,8 +601,8 @@ onUnmounted(() => {
 
     <ConfirmModal
       :open="confirmReset"
-      title="Reset workspace?"
-      message="Your edits in this exercise workspace will be overwritten with the starter files."
+      title="Reset this lab?"
+      message="Your changes to this lab are replaced with the starting code."
       confirm-label="Reset"
       @cancel="confirmReset = false"
       @confirm="

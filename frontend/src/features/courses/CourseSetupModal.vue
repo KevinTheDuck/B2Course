@@ -5,6 +5,7 @@ import AppIcon from "@/shared/components/AppIcon.vue";
 import ConfirmModal from "@/shared/components/ConfirmModal.vue";
 import { useToastStore } from "@/shared/toast";
 import { useCoursesStore } from "./store";
+import { usePluginsStore } from "@/features/plugins/store";
 
 /**
  * Everything a course needs, as one list with one button: the tools B2Course downloads, Apple's
@@ -29,6 +30,12 @@ const emit = defineEmits<{
 
 const courses = useCoursesStore();
 const toast = useToastStore();
+const pluginsStore = usePluginsStore();
+
+/** The plugins that came with the course, by their names. */
+const addedNames = computed(() =>
+  (props.installedPlugins ?? []).map((id) => pluginsStore.plugins.find((p) => p.id === id)?.name || id).join(", ")
+);
 
 const plan = ref<CourseSetupPlan | null>(null);
 const job = ref<CourseSetupJob | null>(null);
@@ -63,7 +70,7 @@ function rowText(s: SetupStep): string {
       if (s.state === "done") return "Installed";
       if (s.state === "running") {
         if (s.phase === "verify") return "Checking";
-        if (s.phase === "extract") return "Unpacking";
+        if (s.phase === "extract") return "Installing";
         if (s.phase === "download" && s.total) return `Downloading ${Math.floor((100 * s.received) / s.total)}%`;
         return "Starting";
       }
@@ -77,7 +84,7 @@ function rowText(s: SetupStep): string {
       return s.state === "running" ? "Running" : "Runs";
     case "prepare":
       if (s.state === "done") return "Ready";
-      return s.state === "running" ? "Preparing" : "Prepares the course runner";
+      return s.state === "running" ? "Getting ready" : "Gets the course ready";
   }
   return "";
 }
@@ -141,7 +148,7 @@ async function follow(jobId: number) {
     return;
   }
   const ok = job.value.ready;
-  toast.show(ok ? "Course is ready" : "Setup stopped; see the list", ok ? "ok" : "warn");
+  toast.show(ok ? "Course is ready" : "Setup didn't finish. See what's left in the list.", ok ? "ok" : "warn");
   emit("updated", ok);
   // Keep the finished job's messages on screen; the plan refreshes the sizes.
   try {
@@ -183,7 +190,7 @@ async function freeSpace() {
     job.value = null;
     await refresh();
   } catch (err) {
-    toast.show(`Could not free space: ${(err as Error).message}`, "err");
+    toast.show(`Couldn't free space: ${(err as Error).message}`, "err");
   } finally {
     freeing.value = false;
   }
@@ -249,7 +256,7 @@ onUnmounted(() => {
               </div>
 
               <p v-if="installedPlugins?.length" class="muted setup-note">
-                Installed with the course: <span class="mono">{{ installedPlugins.join(", ") }}</span>
+                Added with this course: {{ addedNames }}
               </p>
 
               <p v-if="steps.length === 0" class="muted setup-note">This course doesn't need anything installed.</p>
@@ -338,7 +345,7 @@ onUnmounted(() => {
         <ConfirmModal
           :open="freeOpen"
           title="Free space?"
-          message="Deletes this course's build caches and setup results. The tools stay installed; setting up again rebuilds the rest."
+          message="Frees the disk space this course's setup uses. You can set it up again anytime."
           confirm-label="Free space"
           @cancel="freeOpen = false"
           @confirm="freeSpace"

@@ -14,12 +14,39 @@ import { useToastStore } from "@/shared/toast";
 import { useVimStore } from "@/features/vim/store";
 import CourseSetupModal from "./CourseSetupModal.vue";
 import { useCoursesStore } from "./store";
+import { useUpdatesStore } from "@/features/updates/store";
 
 const courses = useCoursesStore();
 const vim = useVimStore();
 const toast = useToastStore();
 const router = useRouter();
 const settings = useSettingsStore();
+const updates = useUpdatesStore();
+
+/** The newer version of a course, if its source has one. */
+function courseUpdate(id: string) {
+  const s = updates.courseStatus[id];
+  return s?.state === "available" ? s : null;
+}
+
+function updateTitle(id: string): string {
+  const s = courseUpdate(id);
+  if (!s) return "";
+  return s.latest_subject ? `What's new: ${s.latest_subject}` : "A new version of this course is available";
+}
+
+async function handleCourseUpdate(id: string) {
+  const res = await updates.updateCourse(id);
+  if (!res) return;
+  void loadActivity();
+  // A newer course can need more tools: offer Set up when it isn't ready any more.
+  try {
+    const plan = await createApiClient(settings.state.apiBase).getCourseSetup(id);
+    if (!plan.ready) envModalTarget.value = { id, title: res.title, installed: res.installed_plugins };
+  } catch {
+    /* the card's Set up button still works */
+  }
+}
 
 const gitUrl = ref("");
 const gitToken = ref("");
@@ -142,7 +169,7 @@ function openOverview(courseId: string) {
 async function handleClone() {
   const url = gitUrl.value.trim();
   if (!url) {
-    toast.show("Enter a Git URL", "warn");
+    toast.show("Paste the course's link first", "warn");
     return;
   }
   importing.value = true;
@@ -153,7 +180,7 @@ async function handleClone() {
     cloneOpen.value = false;
     envModalTarget.value = { id: summary.id, title: summary.title, installed: summary.installed_plugins };
   } catch (err) {
-    toast.show(`Clone failed: ${(err as Error).message}`, "err");
+    toast.show((err as Error).message, "err", 7000);
   } finally {
     importing.value = false;
   }
@@ -168,7 +195,7 @@ async function handleBundleChange(ev: Event) {
     const summary = await courses.importBundleFile(file);
     envModalTarget.value = { id: summary.id, title: summary.title, installed: summary.installed_plugins };
   } catch (err) {
-    toast.show(`Import failed: ${(err as Error).message}`, "err");
+    toast.show((err as Error).message, "err", 7000);
   } finally {
     importing.value = false;
     input.value = "";
@@ -186,7 +213,7 @@ async function confirmDeleteCourse() {
     }
     void loadActivity();
   } catch (err) {
-    toast.show(`Delete failed: ${(err as Error).message}`, "err");
+    toast.show(`Couldn't delete the course: ${(err as Error).message}`, "err");
   }
 }
 
@@ -245,9 +272,9 @@ onUnmounted(() => {
           style="display: none"
           @change="handleBundleChange"
         />
-        <button type="button" class="btn sm" :disabled="importing" @click="fileInput?.click()">
+        <button type="button" class="btn sm" :disabled="importing" title="Open a course file (.b2c)" @click="fileInput?.click()">
           <AppIcon name="upload" :size="14" />
-          Import .b2c
+          Open file
         </button>
         <button
           type="button"
@@ -256,7 +283,7 @@ onUnmounted(() => {
           @click="cloneOpen = !cloneOpen"
         >
           <AppIcon name="plus" :size="14" />
-          Clone Git
+          Add from link
         </button>
         <button type="button" class="btn sm" @click="router.push('/pipeline')">
           Book to course
@@ -270,8 +297,8 @@ onUnmounted(() => {
       <input
         v-model="gitUrl"
         class="input mono"
-        aria-label="Git repository URL"
-        placeholder="https://github.com/user/course.git"
+        aria-label="Course link"
+        placeholder="Course link, e.g. https://github.com/user/course"
         @keydown.enter="handleClone"
       />
       <input
@@ -280,16 +307,16 @@ onUnmounted(() => {
         type="password"
         autocomplete="off"
         spellcheck="false"
-        aria-label="Access token (private repos only)"
-        placeholder="Token (private repos)"
-        title="Optional personal access token for private repositories. Used once for this clone and never saved."
+        aria-label="Access token (private courses only)"
+        placeholder="Access token (private only)"
+        title="Only needed for private courses. It isn't saved."
         @keydown.enter="handleClone"
       />
       <button type="button" class="btn sm btn-primary" :disabled="importing" @click="handleClone">
         <span v-if="importing" class="spinner" />
-        Clone
+        Add
       </button>
-      <button type="button" class="icon-sm" aria-label="Cancel clone" @click="cloneOpen = false">
+      <button type="button" class="icon-sm" aria-label="Cancel" @click="cloneOpen = false">
         <AppIcon name="close" :size="14" />
       </button>
     </div>
@@ -347,7 +374,7 @@ onUnmounted(() => {
       </div>
 
       <div v-else-if="!courses.loadingList && courseList.length === 0" class="panel empty" style="padding: 32px">
-        No courses yet. Import a <span class="mono">.b2c</span> bundle, clone a Git repo, or convert a book.
+        No courses yet. Open a course file, add one from a link, or turn a book into a course.
       </div>
 
       <article
@@ -393,9 +420,8 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <div class="chips">
-            <span v-for="p in c.plugins" :key="p" class="chip">{{ p }}</span>
-            <span v-for="prof in c.runner_profiles || []" :key="prof" class="chip mono">{{ prof }}</span>
+          <div v-if="courseUpdate(c.id)" class="chips">
+            <span class="chip info" :title="updateTitle(c.id)">Update available</span>
           </div>
 
           <p class="muted clamp" style="margin: 0; font-size: 0.88em; line-height: 1.5">
@@ -420,6 +446,18 @@ onUnmounted(() => {
             </div>
             <div class="course-actions-util">
               <button
+                v-if="courseUpdate(c.id)"
+                type="button"
+                class="btn xs btn-ghost"
+                :title="updateTitle(c.id)"
+                :disabled="!!updates.updatingCourse"
+                @click="handleCourseUpdate(c.id)"
+              >
+                <span v-if="updates.updatingCourse === c.id" class="spinner" />
+                <AppIcon v-else name="refresh" :size="13" />
+                Update
+              </button>
+              <button
                 type="button"
                 class="btn xs btn-ghost"
                 title="Set up what this course needs"
@@ -430,7 +468,7 @@ onUnmounted(() => {
               </button>
               <a
                 class="btn xs btn-ghost"
-                title="Export .b2c"
+                title="Save this course as a file you can share"
                 :href="courses.exportCourseUrl(c.id)"
                 :download="`${c.id}.b2c`"
               >
@@ -467,7 +505,7 @@ onUnmounted(() => {
     <ConfirmModal
       :open="!!deleteTarget"
       title="Delete course?"
-      :message="`Deletes '${deleteTarget?.title || ''}', its env cache, workspaces, and progress.`"
+      :message="`Deletes '${deleteTarget?.title || ''}' with your code and progress in it. This can't be undone.`"
       confirm-label="Delete"
       @cancel="deleteTarget = null"
       @confirm="confirmDeleteCourse"

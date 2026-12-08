@@ -102,7 +102,6 @@ onUnmounted(() => {
     <div class="te-form">
       <div class="te-head">
         <span class="te-title">{{ isNew ? "New theme" : "Edit theme" }}</span>
-        <span class="te-live"><span class="te-live-dot" />Applied while you edit</span>
       </div>
 
       <label class="te-field">
@@ -231,14 +230,6 @@ onUnmounted(() => {
 .te-form { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .te-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .te-title { font-weight: 500; }
-.te-live { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78em; color: var(--fg-3); }
-.te-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--accent);
-  animation: te-pulse 1.8s var(--ease) infinite;
-}
 .te-field { display: flex; flex-direction: column; gap: 7px; }
 .te-label { font-size: 0.8em; color: var(--fg-3); }
 .te-row { display: flex; align-items: center; justify-content: space-between; }
@@ -325,10 +316,6 @@ onUnmounted(() => {
 @keyframes te-flip {
   from { opacity: 0; transform: rotateY(80deg) scale(0.8); }
   to { opacity: 1; transform: none; }
-}
-@keyframes te-pulse {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.7); }
 }
 @keyframes te-drift {
   to { background-position-y: 140px; }

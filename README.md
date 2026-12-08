@@ -94,7 +94,7 @@ The desktop app keeps its courses, plugins and progress in its own folder, separ
 
 ### Add a course
 
-Open the **Library** and choose **Import .b2c** for a course file or **Clone Git** for a course repository. Plugins bundled with the course are installed with it.
+Open the **Library** and choose **Open file** for a course file (`.b2c`) or **Add from link** for a course repository (add an access token for a private one). Plugins bundled with the course are installed with it.
 
 ### Install lab tools
 
@@ -109,6 +109,13 @@ Install and sign in to one of the supported CLIs. B2Course detects it automatica
 | Anthropic | [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) |
 | OpenAI | [Codex CLI](https://github.com/openai/codex) (`codex`) |
 | Google | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`gemini`) |
+
+### Updates
+
+B2Course checks for updates when it opens and every few hours while it runs. Turn this off in **Settings → Updates**, which also has **Check now**. Nothing is installed without a click.
+
+- **The app.** When a new version is out, the status bar shows **Update available**. The downloaded (portable) version updates itself with **Update**, then **Restart now**; your courses, progress and code are kept. Copies installed with an installer get a **Download** button instead, and a source checkout is updated with `git pull`.
+- **Courses added from a link.** A course with a new version shows **Update available** in the Library and in **Settings → Updates**. Updating keeps your progress and code. A course you changed on this computer is never overwritten. A private course shows **Private** in Settings → Updates: **Add token** takes an access token that can read it (used once, not saved). If the new version needs more tools, **Set up** opens.
 
 ### Where data is stored
 

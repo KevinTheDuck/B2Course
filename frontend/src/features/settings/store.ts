@@ -45,6 +45,8 @@ export interface B2CourseSettings {
   diagramReasons: boolean;
   defaultProfile: RunnerProfile;
   testOnSave: boolean;
+  /** Look for app and course updates when B2Course opens, and every 6 hours. */
+  checkUpdates: boolean;
   apiBase: string;
 }
 
@@ -77,6 +79,7 @@ export const DEFAULT_SETTINGS: B2CourseSettings = {
   diagramReasons: true,
   defaultProfile: "",
   testOnSave: false,
+  checkUpdates: true,
   apiBase: "",
 };
 
@@ -335,6 +338,7 @@ export const useSettingsStore = defineStore("settings", () => {
         test_on_save: state.testOnSave,
         api_base_url: state.apiBase || "(same-origin)",
       },
+      check_for_updates: state.checkUpdates,
     };
   }
 

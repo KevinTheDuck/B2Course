@@ -98,7 +98,7 @@ pub fn handleListFiles(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws
     defer gpa.free(ws_dir);
 
     const files = service.listFiles(gpa, io, ws_dir) catch {
-        try http_server.sendError(gpa, req, .not_found, "WORKSPACE_NOT_FOUND", "Workspace not found", ws_id);
+        try http_server.sendError(gpa, req, .not_found, "WORKSPACE_NOT_FOUND", "This lab couldn't be found. Reload the page.", ws_id);
         return;
     };
     defer {
@@ -227,7 +227,7 @@ pub fn handleDeleteFile(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, w
 
     std.Io.Dir.cwd().deleteFile(io, full_path) catch {
         std.Io.Dir.cwd().deleteTree(io, full_path) catch {
-            try http_server.sendError(gpa, req, .not_found, "DELETE_FAILED", "Path not found", rel_path);
+            try http_server.sendError(gpa, req, .not_found, "DELETE_FAILED", "That file doesn't exist anymore.", rel_path);
             return;
         };
     };

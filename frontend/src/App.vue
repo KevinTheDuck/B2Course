@@ -20,6 +20,8 @@ import { useStudyClock } from "@/features/courses/studyClock";
 import SideRail, { type RailItem } from "@/features/shell/SideRail.vue";
 import WindowControls from "@/features/shell/WindowControls.vue";
 import { openLimitations, refreshOpenLimitations } from "@/features/plugins/limitationsCount";
+import AppUpdateModal from "@/features/updates/AppUpdateModal.vue";
+import { useUpdatesStore } from "@/features/updates/store";
 
 const route = useRoute();
 const router = useRouter();
@@ -28,9 +30,9 @@ const settings = useSettingsStore();
 const vim = useVimStore();
 const courses = useCoursesStore();
 const ws = useWorkspaceStore();
+const updates = useUpdatesStore();
 
 const backendOnline = ref(true);
-const backendHost = ref("127.0.0.1:7420");
 
 const currentPage = computed<AppPageId>(() => {
   switch (route.name) {
@@ -170,7 +172,6 @@ function navigateToPage(page: AppPageId) {
   if (item) void router.push(item.to);
 }
 
-const routePathDisplay = computed(() => route.fullPath || "/");
 const chapterTitleShort = computed(() => {
   if (!courses.currentChapter) return "Lesson";
   return `Ch ${courses.currentChapter.number} · ${courses.currentChapter.title}`;
@@ -282,8 +283,6 @@ async function checkHealth() {
     const client = createApiClient(settings.state.apiBase);
     await client.getHealth();
     backendOnline.value = true;
-    const cfg = await client.getConfig();
-    backendHost.value = `${cfg.host}:${cfg.port}`;
   } catch {
     backendOnline.value = false;
   }
@@ -294,6 +293,7 @@ onMounted(() => {
   narrowQuery.addEventListener("change", onNarrowChange);
   void checkHealth();
   void refreshOpenLimitations(settings.state.apiBase);
+  updates.startAuto();
   if (courses.courses.length === 0) {
     void courses.fetchCourses();
   }
@@ -472,22 +472,34 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
     <footer class="statusbar">
       <div class="sb-left">
         <span v-if="settings.state.vim" :class="modeBadge.cls">{{ modeBadge.label }}</span>
-        <span v-if="currentPage === 'studio'" class="chip mono" style="padding: 1px 8px">
-          pane:{{ vim.focusPane }}
-        </span>
-        <span class="mono sb-item" style="overflow: hidden; text-overflow: ellipsis">
-          {{ routePathDisplay }}
+        <span v-if="settings.state.vim && currentPage === 'studio'" class="chip" style="padding: 1px 8px">
+          {{ vim.focusPane === "editor" ? "Editor" : "Reader" }}
         </span>
       </div>
       <div class="sb-right">
-        <span class="sb-item">
-          <span
-            class="dot"
-            :class="{ live: backendOnline }"
-            :style="{ background: backendOnline ? 'var(--ok)' : 'var(--err)' }"
-          />
-          <span class="mono">{{ backendHost }}</span>
+        <span v-if="!backendOnline" class="sb-item" title="B2Course isn't responding. Try restarting it.">
+          <span class="dot" style="background: var(--err)" />
+          Offline
         </span>
+        <button
+          v-if="updates.appAvailable"
+          type="button"
+          class="sb-btn sb-update"
+          :title="updates.app?.installed ? 'Restart to finish updating' : 'A new version of B2Course is available'"
+          @click="updates.modalOpen = true"
+        >
+          <AppIcon name="download" :size="12" />
+          {{ updates.app?.installed ? "Restart to update" : "Update available" }}
+        </button>
+        <button
+          v-if="updates.availableCourses.length"
+          type="button"
+          class="sb-btn"
+          title="Some of your courses have a new version"
+          @click="router.push('/')"
+        >
+          {{ updates.availableCourses.length }} course {{ updates.availableCourses.length === 1 ? "update" : "updates" }}
+        </button>
         <span v-if="ws.workspaceId" class="sb-item mono">{{ ws.profile }}</span>
         <span v-if="ws.lastResult" class="sb-item mono">{{ ws.lastResult.duration_ms }} ms</span>
         <button
@@ -516,6 +528,7 @@ watch(() => agent.pluginsChanged, () => void refreshOpenLimitations(settings.sta
     <ExCommandBar />
     <JumpPalette />
     <SettingsModal :open="vim.settingsOpen" @close="vim.settingsOpen = false" />
+    <AppUpdateModal />
     <Transition leave-active-class="leave-pop">
     <div
       v-if="askFloat"

@@ -279,7 +279,7 @@ export const useCoursesStore = defineStore("courses", () => {
       progress.value = null;
       ledger.value = null;
     }
-    toast.show(`Removed ${courseId} and cleaned all course data`, "ok");
+    toast.show("Course deleted", "ok");
     return res;
   }
 

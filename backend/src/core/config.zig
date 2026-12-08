@@ -11,6 +11,8 @@ pub const AppConfig = struct {
     host: []const u8 = "127.0.0.1",
     port: u16 = 7420,
     port_explicit: bool = false,
+    /// Wait for the port instead of failing at once (set by an update's restart).
+    port_wait: bool = false,
     open_browser: bool = false,
     home_dir: []const u8 = "",
     owns_paths: bool = false,

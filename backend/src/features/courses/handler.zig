@@ -7,9 +7,11 @@ const sqlite = @import("../../core/sqlite.zig");
 const zip_util = @import("../../core/zip_util.zig");
 const service = @import("service.zig");
 const plugin_carry = @import("../plugins/carry.zig");
+const course_updates = @import("../updates/courses.zig");
 
 /// Course summary JSON plus which carried plugins were installed and which are still missing.
-fn sendImportResponse(gpa: Allocator, req: *std.http.Server.Request, summary: anytype, report: plugin_carry.InstallReport) !void {
+/// `updated` is set for a course update: false when it was already up to date.
+fn sendImportResponse(gpa: Allocator, req: *std.http.Server.Request, summary: anytype, report: plugin_carry.InstallReport, updated: ?bool) !void {
     var aw: std.Io.Writer.Allocating = .init(gpa);
     defer aw.deinit();
     try summary.writeJson(&aw.writer);
@@ -19,6 +21,7 @@ fn sendImportResponse(gpa: Allocator, req: *std.http.Server.Request, summary: an
     try out.writer.writeAll(head[0 .. head.len - 1]); // drop the closing brace
     try out.writer.writeByte(',');
     try report.writeJsonFields(&out.writer);
+    if (updated) |u| try out.writer.print(",\"updated\":{}", .{u});
     try out.writer.writeByte('}');
     try http_server.sendJson(req, .ok, out.writer.buffered());
 }
@@ -158,19 +161,70 @@ pub fn handleImportGit(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, re
     defer report.deinit(gpa);
     var summary = service.importCourseFromGit(gpa, io, cfg.courses_dir, cfg.plugins_dir, repo_url, course_id, branch, token, &report) catch |err| {
         const msg: []const u8 = switch (err) {
-            error.GitCloneFailedMaybePrivate => "Clone failed. If the repository is private, add an access token.",
-            error.GitCloneFailed => "Clone failed. Check the URL and that the token can read this repository.",
-            error.GitPullFailed => "Couldn't update the existing copy (git pull failed).",
-            error.GitUnavailable => "Git isn't installed or couldn't start.",
-            error.InvalidCourseId => "The repository name isn't a valid course id.",
-            error.CourseAlreadyExists => "A course with this id is already in your library and isn't a git copy, so it can't be updated.",
+            error.GitCloneFailedMaybePrivate => "Couldn't get this course. If it's private, add an access token.",
+            error.GitCloneFailed => "Couldn't get this course. Check the address and the access token.",
+            error.GitPullFailed => "This course is already in your library and couldn't be updated.",
+            error.GitUnavailable => "Install Git to add courses this way.",
+            error.InvalidCourseId => "This doesn't look like a B2Course course.",
+            error.CourseAlreadyExists => "This course is already in your library.",
             else => @errorName(err),
         };
         try http_server.sendError(gpa, req, .bad_request, "GIT_IMPORT_FAILED", msg, null);
         return;
     };
     defer summary.deinit(gpa);
-    try sendImportResponse(gpa, req, summary, report);
+    try sendImportResponse(gpa, req, summary, report, null);
+}
+
+/// POST /api/v1/courses/{id}/update {access_token?}: moves a Git course to the newest commit of its
+/// branch, then installs plugins it now carries. Answers like an import.
+pub fn handleUpdateCourse(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, course_id: []const u8, req: *std.http.Server.Request) !void {
+    const body = try http_server.readRequestBody(gpa, req, 64 * 1024);
+    defer gpa.free(body);
+    if (!service.isSafeId(course_id)) {
+        try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null);
+        return;
+    }
+    var token: []const u8 = "";
+    var parsed: ?std.json.Parsed(std.json.Value) = if (std.mem.trim(u8, body, " \t\r\n").len > 0)
+        std.json.parseFromSlice(std.json.Value, gpa, body, .{}) catch {
+            try http_server.sendError(gpa, req, .bad_request, "INVALID_JSON", "Malformed JSON", null);
+            return;
+        }
+    else
+        null;
+    defer if (parsed) |*p| p.deinit();
+    if (parsed) |p| token = json_util.getObjString(p.value, "access_token") orelse "";
+
+    const dir = try std.fs.path.join(gpa, &.{ cfg.courses_dir, course_id });
+    defer gpa.free(dir);
+    if (!course_updates.isGitCopy(io, dir)) {
+        try http_server.sendError(gpa, req, .not_found, "NOT_A_GIT_COURSE", "This course can't be updated online.", course_id);
+        return;
+    }
+    var arena = std.heap.ArenaAllocator.init(gpa);
+    defer arena.deinit();
+    const result = course_updates.updateLocked(arena.allocator(), io, course_id, dir, token) catch |err| {
+        const msg: []const u8 = switch (err) {
+            error.LocalChanges => "This course was changed on this computer, so it can't be updated automatically.",
+            error.NotFastForward => "This course was changed on this computer, so it can't be updated automatically.",
+            error.NeedsToken => if (token.len == 0) "This course is private. Add an access token to update it." else "This access token can't open the course.",
+            error.UpdateUnavailable => "Couldn't download the update. Check your internet connection.",
+            error.GitUnavailable => "Install Git to update this course.",
+            else => "Couldn't update this course. Try again.",
+        };
+        const code = if (err == error.NeedsToken) "COURSE_NEEDS_TOKEN" else "COURSE_UPDATE_FAILED";
+        try http_server.sendError(gpa, req, .conflict, code, msg, course_id);
+        return;
+    };
+    var summary = service.loadCourseSummary(gpa, io, dir) catch {
+        try http_server.sendError(gpa, req, .internal_server_error, "COURSE_INVALID", "The new version of this course has a problem. Let the course author know.", course_id);
+        return;
+    };
+    defer summary.deinit(gpa);
+    var report = plugin_carry.installFromCourse(gpa, io, cfg.plugins_dir, dir) catch plugin_carry.InstallReport{};
+    defer report.deinit(gpa);
+    try sendImportResponse(gpa, req, summary, report, result.updated);
 }
 
 pub fn handleImportBundle(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, req: *std.http.Server.Request) !void {
@@ -207,7 +261,7 @@ pub fn handleImportBundle(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig,
         };
     }
     defer summary.deinit(gpa);
-    try sendImportResponse(gpa, req, summary, report);
+    try sendImportResponse(gpa, req, summary, report, null);
 }
 
 pub fn handleExportCourse(

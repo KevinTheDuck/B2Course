@@ -24,6 +24,8 @@ const courses = useCoursesStore();
 const plugins = usePluginsStore();
 const toast = useToastStore();
 
+/** What the plugin is called, for messages (its id when it isn't installed). */
+const pluginName = computed(() => plugins.plugins.find((p) => p.id === props.block.plugin_id)?.name || props.block.plugin_id);
 const isEnabled = computed(() => plugins.isEnabled(props.block.plugin_id));
 
 async function mountPluginBlock() {
@@ -41,7 +43,7 @@ async function mountPluginBlock() {
     await plugins.ensurePluginLoaded(props.block.plugin_id);
     const renderer = plugins.getBlockRenderer(props.block.plugin_id, props.block.block_type);
     if (!renderer) {
-      loadError.value = `No renderer registered for ${props.block.plugin_id}:${props.block.block_type}`;
+      loadError.value = "This version of the plugin can't show it. Try updating the course.";
       return;
     }
 
@@ -104,7 +106,8 @@ async function mountPluginBlock() {
     });
     mountedInstance = instance ?? null;
   } catch (err) {
-    loadError.value = (err as Error).message;
+    loadError.value = "Try reloading the page.";
+    console.error(`plugin ${props.block.plugin_id}:${props.block.block_type}`, err);
   }
 }
 
@@ -136,20 +139,17 @@ onUnmounted(() => {
 <template>
   <div v-if="!isEnabled" class="block">
     <div class="block-head">
-      <span>Plugin: {{ block.plugin_id }}</span>
-      <span class="chip">disabled</span>
+      <span>{{ pluginName }}</span>
+      <span class="chip">Off</span>
     </div>
-    <div class="empty">
-      Plugin "{{ block.plugin_id }}" is currently disabled. Enable it in Plugins to interact with this block.
-    </div>
+    <div class="empty">"{{ pluginName }}" is turned off. Turn it on in Plugins to use this part of the lesson.</div>
   </div>
   <div v-else-if="loadError" class="block">
     <div class="block-head">
-      <span>Plugin: {{ block.plugin_id }}</span>
-      <span class="chip err">Error</span>
+      <span>{{ pluginName }}</span>
     </div>
     <div class="result err">
-      <div><strong>Plugin load failed</strong>{{ loadError }}</div>
+      <div><strong>This part of the lesson couldn't load</strong>{{ loadError }}</div>
     </div>
   </div>
   <div v-else ref="containerEl" />

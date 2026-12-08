@@ -33,6 +33,11 @@ const deps_runtime = @import("features/deps/runtime.zig");
 const deps_cli = @import("features/deps/cli.zig");
 const ci_cli = @import("features/ci/cli.zig");
 const limitations_handler = @import("features/limitations/handler.zig");
+const updates_handler = @import("features/updates/handler.zig");
+const updates_app = @import("features/updates/app.zig");
+
+/// This build's version; raised by each release commit.
+pub const app_version = "0.3.2";
 
 const ServerContext = struct {
     gpa: Allocator,
@@ -87,6 +92,9 @@ pub fn main(init: std.process.Init) !void {
             cfg.open_browser = true;
         } else if (std.mem.eql(u8, a, "--no-open")) {
             cfg.open_browser = false;
+        } else if (std.mem.eql(u8, a, "--restarted")) {
+            // Started by an update's restart: the old process may still hold the port briefly.
+            cfg.port_wait = true;
         } else if (std.mem.eql(u8, a, "--courses-dir") and i + 1 < args.len) {
             i += 1;
             gpa.free(cfg.courses_dir);
@@ -125,6 +133,8 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     deps_runtime.setDataDir(cfg.data_dir);
+    updates_app.rememberArgs(args);
+    updates_app.init(io);
 
     // Double-click / zero-argument launch: start local server and open default browser
     if (pos_args.items.len == 0) {
@@ -384,6 +394,11 @@ fn runCliDeleteCourse(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, res
 }
 
 fn runServe(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig) !void {
+    {
+        var arena = std.heap.ArenaAllocator.init(gpa);
+        defer arena.deinit();
+        updates_app.cleanUp(arena.allocator(), io);
+    }
     const db_path = try cfg.sqlitePath(gpa);
     defer gpa.free(db_path);
     var db = try sqlite.Db.open(db_path);
@@ -414,7 +429,14 @@ fn runServe(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig) !void {
     var tcp_server: std.Io.net.Server = blk: {
         if (cfg.port_explicit) {
             const addr = try std.Io.net.IpAddress.parseIp4(cfg.host, cfg.port);
-            break :blk try addr.listen(io, .{ .reuse_address = true });
+            var tries: usize = 0;
+            while (true) : (tries += 1) {
+                break :blk addr.listen(io, .{ .reuse_address = true }) catch |err| {
+                    if (err != error.AddressInUse or !cfg.port_wait or tries >= 50) return err;
+                    try io.sleep(std.Io.Duration.fromMilliseconds(200), .awake);
+                    continue;
+                };
+            }
         }
         var offset: u16 = 0;
         while (offset < 20) : (offset += 1) {
@@ -558,10 +580,11 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
     if (try authoring_handler.route(gpa, io, cfg, req, path, query)) return;
     if (try deps_handler.route(gpa, io, cfg, req, path)) return;
     if (try limitations_handler.route(gpa, io, cfg, req, path, query)) return;
+    if (try updates_handler.route(gpa, io, cfg, req, path, query, app_version)) return;
 
     // Health & Config
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/health")) {
-        const body = try std.fmt.allocPrint(gpa, "{{\"status\":\"ok\",\"version\":\"0.3.2\",\"os\":\"{s}\"}}", .{@tagName(builtin.os.tag)});
+        const body = try std.fmt.allocPrint(gpa, "{{\"status\":\"ok\",\"version\":\"{s}\",\"os\":\"{s}\"}}", .{ app_version, @tagName(builtin.os.tag) });
         defer gpa.free(body);
         try http_server.sendJson(req, .ok, body);
         return;
@@ -607,6 +630,9 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
             return;
         } else if (n == 1 and req.head.method == .DELETE) {
             try courses_handler.handleDeleteCourse(gpa, io, cfg, ctx.db, &ctx.db_mutex, segs[0], req);
+            return;
+        } else if (n == 2 and req.head.method == .POST and std.mem.eql(u8, segs[1], "update")) {
+            try courses_handler.handleUpdateCourse(gpa, io, cfg, segs[0], req);
             return;
         } else if (n == 2 and req.head.method == .GET and std.mem.eql(u8, segs[1], "ledger")) {
             try courses_handler.handleGetLedger(gpa, io, cfg, segs[0], req);

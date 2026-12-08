@@ -329,7 +329,7 @@ export const useAgentStore = defineStore("agents", () => {
     if (!s) return;
     const summary = s.title ? `Agent: ${s.title}` : "Accept agent changes";
     const res = await client().acceptAgentChanges(s.id, paths, summary);
-    toast.show(res.git_committed ? "Saved · committed" : "Saved", "ok", 1600);
+    toast.show("Saved", "ok", 1600);
     await refreshChanges();
     if (mode.value === "plugin" || (res.plugins_applied ?? 0) > 0) pluginsChanged.value++;
     if (mode.value !== "plugin") await reloadCourseView();

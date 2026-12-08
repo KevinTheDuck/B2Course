@@ -734,6 +734,12 @@ export interface ImportCourseResponse extends CourseSummary {
   missing_plugins: string[];
 }
 
+/** POST /courses/{id}/update: the course after the update. */
+export interface UpdateCourseResponse extends ImportCourseResponse {
+  /** False when the course was already up to date. */
+  updated: boolean;
+}
+
 /** One way to install a dependency on this platform. */
 export type DependencyOption =
   | { type: "archive"; version: string; host: string; url: string; source: string; size: number }
@@ -871,4 +877,56 @@ export interface Limitation {
 export interface LimitationsResponse {
   open: number;
   items: Limitation[];
+}
+
+/** The newest B2Course release compared with this build. */
+export interface AppUpdateStatus {
+  current: string;
+  /** Newest release, "" until a check succeeded. */
+  latest: string;
+  available: boolean;
+  /** portable: the unpacked download (updates itself); desktop: an installer put it there; source: a checkout. */
+  install_kind: "portable" | "desktop" | "source";
+  can_install: boolean;
+  platform: string;
+  release_url: string;
+  /** Unix seconds of the last check (0: never). */
+  checked_at: number;
+  error: string;
+  /** Version installed by an update and waiting for a restart ("" when none). */
+  installed: string;
+  /** The last install job (0: none). */
+  job_id: number;
+}
+
+export interface AppUpdateJob {
+  job_id: number;
+  state: "running" | "done" | "failed";
+  phase: "starting" | "download" | "verify" | "extract" | "finish";
+  received: number;
+  total: number;
+  message: string;
+}
+
+export interface CourseUpdateStatus {
+  course_id: string;
+  state: "up_to_date" | "available" | "local_changes" | "ahead" | "diverged" | "no_upstream" | "needs_token" | "failed";
+  /** Commits behind; 0 when unknown (shallow copies). */
+  behind: number;
+  current: string;
+  latest: string;
+  latest_subject: string;
+  /** ISO 8601. */
+  latest_date: string;
+  message: string;
+}
+
+export interface CourseUpdatesResponse {
+  checked_at: number;
+  courses: CourseUpdateStatus[];
+}
+
+export interface UpdateCourseRequest {
+  /** For private repositories; used for this request only, never stored. */
+  access_token?: string;
 }

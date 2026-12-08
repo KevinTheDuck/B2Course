@@ -43,7 +43,7 @@ export const usePipelineStore = defineStore("pipeline", () => {
       books.value = bookRes.books;
       config.value = cfg;
     } catch (err) {
-      toast.show(`Failed to load authoring data: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't load your books and courses: ${(err as Error).message}`, "err");
     } finally {
       loading.value = false;
     }
@@ -57,11 +57,11 @@ export const usePipelineStore = defineStore("pipeline", () => {
         book_id: bookId?.trim() || deriveBookId(sourcePath),
         max_pages_per_slice: maxPagesPerSlice,
       });
-      toast.show(`Ingested ${res.book_id} (${res.slices.length} slices)`, "ok");
+      toast.show(`Added the book (${res.slices.length} sections)`, "ok");
       await refreshAll();
       return res;
     } catch (err) {
-      toast.show(`Ingest failed: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't add the book: ${(err as Error).message}`, "err");
       throw err;
     } finally {
       ingesting.value = false;
@@ -80,13 +80,13 @@ export const usePipelineStore = defineStore("pipeline", () => {
         [chapterId]: res,
       };
       if (res.ok) {
-        toast.show(`${chapterId} validated cleanly`, "ok");
+        toast.show("The chapter passed all checks", "ok");
       } else {
-        toast.show(`${chapterId}: ${res.errors.length} error(s)`, "warn");
+        toast.show(`The chapter has ${res.errors.length} ${res.errors.length === 1 ? "problem" : "problems"}`, "warn");
       }
       return res;
     } catch (err) {
-      toast.show(`Validation failed: ${(err as Error).message}`, "err");
+      toast.show(`Couldn't check the chapter: ${(err as Error).message}`, "err");
       return null;
     } finally {
       validatingChapterId.value = null;

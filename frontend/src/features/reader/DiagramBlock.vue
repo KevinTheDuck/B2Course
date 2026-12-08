@@ -285,7 +285,7 @@ watch(
     </div>
     <div v-else class="diagram-canvas" role="img" :aria-label="diagram.caption">
       <div v-if="renderError" class="result err">
-        <div><strong>Mermaid render error</strong>{{ renderError }}</div>
+        <div><strong>This diagram couldn't be drawn</strong>{{ renderError }}</div>
       </div>
       <div v-else class="diagram-stage" v-html="inlineSvgHtml" />
     </div>

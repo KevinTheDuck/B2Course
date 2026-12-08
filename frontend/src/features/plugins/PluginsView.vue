@@ -109,19 +109,19 @@ onUnmounted(() => {
           <template v-if="p.runner">
             <dt>Language</dt>
             <dd class="mono">{{ p.runner.language }}</dd>
-            <dt>Profiles</dt>
+            <dt>Modes</dt>
             <dd class="mono">{{ p.runner.profiles.join(", ") }} (default: {{ settings.state.defaultProfile }})</dd>
           </template>
           <template v-if="p.frontend">
-            <dt>Frontend ES</dt>
+            <dt>Page script</dt>
             <dd class="mono">{{ p.frontend.entry }}</dd>
           </template>
           <template v-if="p.blocks?.length">
             <dt>Block types</dt>
             <dd class="mono">{{ p.blocks.map((b) => `:::${p.id}:${b.type}`).join(", ") }}</dd>
           </template>
-          <dt>Backend RPC</dt>
-          <dd class="mono">{{ p.has_backend_rpc ? "json-rpc-stdio" : "none" }}</dd>
+          <dt>Background helper</dt>
+          <dd>{{ p.has_backend_rpc ? "Yes" : "No" }}</dd>
         </dl>
 
         <div v-if="p.authoring_prompt" style="margin-top: auto">
@@ -130,7 +130,7 @@ onUnmounted(() => {
             class="btn sm btn-ghost"
             @click="expandedPrompt = expandedPrompt === p.id ? null : p.id"
           >
-            {{ expandedPrompt === p.id ? "Hide MCP authoring prompt" : "View MCP authoring prompt" }}
+            {{ expandedPrompt === p.id ? "Hide authoring prompt" : "Show authoring prompt" }}
           </button>
           <pre
             v-if="expandedPrompt === p.id"
