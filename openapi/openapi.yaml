@@ -981,7 +981,7 @@ paths:
     post:
       tags: [Pipeline]
       operationId: startPipelineJob
-      summary: Launch an in-app Claude Code or Codex CLI agent to convert book slices sequentially
+      summary: Launch an in-app agent CLI (Claude Code, Codex, Antigravity or OpenCode) to convert book slices sequentially
       requestBody:
         required: true
         content:
@@ -2136,7 +2136,7 @@ components:
           type: string
         provider:
           type: string
-          enum: [claude, codex]
+          enum: [claude, codex, antigravity, opencode]
         model:
           type: string
         chapter_ids:

@@ -117,13 +117,14 @@ fn readCodexModelsCache(gpa: Allocator, io: std.Io, path: []const u8, models: *s
     }
 }
 
-fn queryOpenCodeModels(gpa: Allocator, io: std.Io, models: *std.ArrayList([]const u8)) void {
-    const argv = [_][]const u8{ "opencode", "models" };
+/// Lists models from `<cli> models` (OpenCode, Antigravity): the first word of each line.
+fn queryCliModels(gpa: Allocator, io: std.Io, bin: []const u8, models: *std.ArrayList([]const u8)) void {
+    const argv = [_][]const u8{ bin, "models" };
     const res = std.process.run(gpa, io, .{
         .argv = &argv,
         .stdout_limit = .limited(256 * 1024),
         .stderr_limit = .limited(32 * 1024),
-        .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(2500), .clock = .awake } },
+        .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(8000), .clock = .awake } },
     }) catch return;
     defer gpa.free(res.stdout);
     defer gpa.free(res.stderr);
@@ -135,7 +136,7 @@ fn queryOpenCodeModels(gpa: Allocator, io: std.Io, models: *std.ArrayList([]cons
     var lines = std.mem.splitScalar(u8, res.stdout, '\n');
     while (lines.next()) |ln| {
         const t = std.mem.trim(u8, ln, " \t\r");
-        if (t.len == 0 or std.mem.startsWith(u8, t, "#") or std.mem.startsWith(u8, t, "Using")) continue;
+        if (t.len == 0 or std.mem.startsWith(u8, t, "#") or std.mem.startsWith(u8, t, "Using") or std.mem.startsWith(u8, t, "Fetching")) continue;
         // take first whitespace token if annotated
         var tok_it = std.mem.tokenizeAny(u8, t, " \t");
         if (tok_it.next()) |first_tok| {
@@ -151,23 +152,23 @@ pub fn discoverProvidersJsonAlloc(gpa: Allocator, io: std.Io, cfg: config_mod.Ap
     const w = &aw.writer;
     try w.writeAll("{\"providers\":[");
 
-    const defs = [_]struct { id: []const u8, label: []const u8 }{
-        .{ .id = "claude", .label = "Claude Code" },
-        .{ .id = "codex", .label = "Codex CLI" },
-        .{ .id = "gemini", .label = "Gemini CLI" },
-        .{ .id = "opencode", .label = "OpenCode" },
+    const defs = [_]struct { id: []const u8, label: []const u8, bin: []const u8 }{
+        .{ .id = "claude", .label = "Claude Code", .bin = "claude" },
+        .{ .id = "codex", .label = "Codex CLI", .bin = "codex" },
+        .{ .id = "antigravity", .label = "Antigravity", .bin = "agy" },
+        .{ .id = "opencode", .label = "OpenCode", .bin = "opencode" },
     };
 
     for (defs, 0..) |def, idx| {
         if (idx > 0) try w.writeByte(',');
-        const installed = isCliInstalled(gpa, io, def.id);
+        const installed = isCliInstalled(gpa, io, def.bin);
         var models: std.ArrayList([]const u8) = .empty;
         defer {
             for (models.items) |m| gpa.free(m);
             models.deinit(gpa);
         }
 
-        var default_model: []const u8 = "default";
+        const default_model: []const u8 = "default";
         var source_label: []const u8 = "harness aliases";
 
         if (std.mem.eql(u8, def.id, "claude")) {
@@ -202,26 +203,20 @@ pub fn discoverProvidersJsonAlloc(gpa: Allocator, io: std.Io, cfg: config_mod.Ap
                     source_label = "~/.codex/models_cache.json";
                 }
             }
-        } else if (std.mem.eql(u8, def.id, "gemini")) {
-            default_model = "auto";
-            appendUniqueModel(gpa, &models, "auto");
-            if (cfg.home_dir.len > 0) {
-                const gp = try std.fs.path.join(gpa, &.{ cfg.home_dir, ".gemini", "settings.json" });
-                defer gpa.free(gp);
-                if (readJsonFileFieldModel(gpa, io, gp)) |m| {
-                    defer gpa.free(m);
-                    appendUniqueModel(gpa, &models, m);
-                    source_label = "~/.gemini/settings.json + aliases";
+        } else if (std.mem.eql(u8, def.id, "antigravity")) {
+            appendUniqueModel(gpa, &models, "default");
+            if (installed) {
+                const before = models.items.len;
+                queryCliModels(gpa, io, "agy", &models);
+                if (models.items.len > before) {
+                    source_label = "`agy models`";
                 }
             }
-            appendUniqueModel(gpa, &models, "pro");
-            appendUniqueModel(gpa, &models, "flash");
-            appendUniqueModel(gpa, &models, "flash-lite");
         } else if (std.mem.eql(u8, def.id, "opencode")) {
             appendUniqueModel(gpa, &models, "default");
             if (installed) {
                 const before = models.items.len;
-                queryOpenCodeModels(gpa, io, &models);
+                queryCliModels(gpa, io, "opencode", &models);
                 if (models.items.len > before) {
                     source_label = "`opencode models`";
                 }
@@ -583,8 +578,9 @@ fn workerMain(ctx: *WorkerCtx) void {
             }
             argv_buf[argc] = prompt;
             argc += 1;
-        } else if (std.mem.eql(u8, job.provider, "gemini")) {
-            argv_buf[argc] = "gemini";
+        } else if (std.mem.eql(u8, job.provider, "antigravity")) {
+            // Antigravity's headless mode, which Google's Antigravity terms allow other apps to run.
+            argv_buf[argc] = "agy";
             argc += 1;
             argv_buf[argc] = "-p";
             argc += 1;

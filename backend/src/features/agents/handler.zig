@@ -22,7 +22,6 @@ fn friendlyError(err: anyerror) []const u8 {
     return switch (err) {
         error.SessionBusy => "The agent is still working on the previous message. Wait for it to finish or press Stop.",
         error.SessionNotFound => "That conversation no longer exists.",
-        error.GeminiApiKeyRequired => "Gemini needs an API key from Google AI Studio. Add it in Agent settings.",
         error.NothingToUndo => "There is nothing to undo for this course.",
         error.InvalidId => "Invalid course id.",
         error.GitInitFailed => "Couldn't set up git for this course. Is git installed?",
@@ -82,7 +81,7 @@ pub fn route(
             const v = parsed.value;
             var s = try providers.Settings.load(gpa, io, mgr.cfg.data_dir);
             defer s.deinit(gpa);
-            const fields = .{ "claude_auth", "codex_auth", "default_provider", "tutor_model", "author_model", "gemini_api_key" };
+            const fields = .{ "claude_auth", "codex_auth", "default_provider", "tutor_model", "author_model" };
             inline for (fields) |f| {
                 if (json_util.getObjString(v, f)) |val| {
                     const dup = try gpa.dupe(u8, val);
@@ -122,7 +121,7 @@ pub fn route(
                 return true;
             };
             const provider = providers.Provider.parse(json_util.getObjString(v, "provider") orelse "") orelse {
-                try http_server.sendError(gpa, req, .bad_request, "INVALID_PROVIDER", "provider must be claude, codex, or gemini", null);
+                try http_server.sendError(gpa, req, .bad_request, "INVALID_PROVIDER", "provider must be claude, codex, or antigravity", null);
                 return true;
             };
             const model = json_util.getObjString(v, "model") orelse "";

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { ref } from "vue";
 import type { AgentProviderInfo } from "@b2course/api-client";
 import AppIcon from "@/shared/components/AppIcon.vue";
 import SegmentedControl from "@/shared/components/SegmentedControl.vue";
@@ -8,8 +7,6 @@ import { useAgentStore } from "./store";
 
 const agent = useAgentStore();
 const toast = useToastStore();
-const geminiKey = ref("");
-const savingKey = ref(false);
 
 function statusClass(p: AgentProviderInfo) {
   if (p.ready) return "ok";
@@ -37,21 +34,10 @@ async function setAuth(p: AgentProviderInfo, mode: string) {
   if (p.id === "codex") await agent.saveSettings({ codex_auth: mode });
 }
 
-async function saveGeminiKey() {
-  savingKey.value = true;
-  try {
-    await agent.saveSettings({ gemini_api_key: geminiKey.value.trim() });
-    geminiKey.value = "";
-    toast.show("Saved", "ok", 1400);
-  } finally {
-    savingKey.value = false;
-  }
-}
-
 const INSTALL_HELP: Record<string, string> = {
   claude: "https://code.claude.com/docs",
   codex: "https://developers.openai.com/codex",
-  gemini: "https://github.com/google-gemini/gemini-cli",
+  antigravity: "https://antigravity.google",
 };
 </script>
 
@@ -88,14 +74,14 @@ const INSTALL_HELP: Record<string, string> = {
         <span class="chip" :class="statusClass(p)">{{ statusText(p) }}</span>
       </div>
 
-      <p v-if="p.id === 'gemini'" class="muted ag-note">API key only — required by Google's terms.</p>
+      <p v-if="p.id === 'antigravity'" class="muted ag-note">Uses your Antigravity account under Google's terms.</p>
 
       <!-- Not installed -->
       <div v-if="!p.installed" class="ag-step">
         <a :href="INSTALL_HELP[p.id]" target="_blank" rel="noopener">Install</a>
       </div>
 
-      <!-- Installed, needs sign-in (Claude/Codex) -->
+      <!-- Installed, needs sign-in (Claude/Codex/Antigravity) -->
       <div v-else-if="!p.ready && p.login_command" class="ag-step">
         <span class="muted">Sign in from a terminal:</span>
         <div class="ag-cmd">
@@ -105,22 +91,6 @@ const INSTALL_HELP: Record<string, string> = {
           </button>
         </div>
       </div>
-
-      <!-- Gemini: API key only (Google's terms) -->
-      <form v-if="p.id === 'gemini' && p.installed" class="ag-step" @submit.prevent="saveGeminiKey">
-        <label class="muted" for="gem-key">AI Studio API key</label>
-        <div class="ag-cmd">
-          <input
-            id="gem-key"
-            v-model="geminiKey"
-            class="input mono"
-            type="password"
-            autocomplete="off"
-            :placeholder="agent.agentSettings?.gemini_api_key_set ? 'Saved' : 'Key'"
-          />
-          <button type="submit" class="btn sm" :disabled="!geminiKey.trim() || savingKey">Save</button>
-        </div>
-      </form>
 
       <!-- Auth mode for subscription providers -->
       <div v-if="p.installed && (p.id === 'claude' || p.id === 'codex')" class="ag-auth">

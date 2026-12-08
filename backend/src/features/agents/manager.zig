@@ -17,6 +17,7 @@ const process_runner = @import("../../core/process_runner.zig");
 const course_svc = @import("../courses/service.zig");
 const ws_svc = @import("../workspaces/service.zig");
 const providers = @import("providers.zig");
+const acp = @import("acp.zig");
 
 pub const Provider = providers.Provider;
 pub const Kind = providers.Kind;
@@ -25,6 +26,21 @@ pub const Kind = providers.Kind;
 pub const PLUGINS_TARGET = "_plugins";
 
 const MAX_TURNS_PER_SESSION: u32 = 30;
+
+/// Sent once at the start of an Antigravity conversation: refused steps end its turn, so it is told
+/// up front what it can't do; it otherwise links files as file:// URLs with full paths.
+const ANTIGRAVITY_TUTOR_NOTE =
+    \\You can't run shell commands or change files here; read and search files and use the b2course get_ and list_ tools instead.
+    \\Mention files by their path inside the course, as plain text, never as file:// links or full paths.
+    \\
+    \\
+;
+const ANTIGRAVITY_EDITOR_NOTE =
+    \\You can't run shell commands here; use your file tools and the b2course tools instead. Only change files inside the current folder (and the plugins folder, if one is named).
+    \\Mention files by their path inside the folder, as plain text, never as file:// links or full paths.
+    \\
+    \\
+;
 const MAX_EVENTS_KEPT: usize = 3000;
 const IDLE_TIMEOUT_MS: i64 = 15 * 60 * 1000;
 
@@ -160,7 +176,7 @@ pub const Manager = struct {
         errdefer aw.deinit();
         const w = &aw.writer;
         try w.writeAll("{\"providers\":[");
-        inline for (.{ Provider.claude, Provider.codex, Provider.gemini }, 0..) |p, i| {
+        inline for (.{ Provider.claude, Provider.codex, Provider.antigravity }, 0..) |p, i| {
             if (i > 0) try w.writeByte(',');
             try providers.writeDetectionJson(self.gpa, self.io, p, settings, core_environ.get(), w);
         }
@@ -526,13 +542,6 @@ pub const Manager = struct {
             self.mutex.unlock(self.io);
             return error.SessionBusy;
         }
-        if (s.provider == .gemini) {
-            const env_key = if (core_environ.get()) |e| e.get("GEMINI_API_KEY") != null else false;
-            if (settings.gemini_api_key.len == 0 and !env_key) {
-                self.mutex.unlock(self.io);
-                return error.GeminiApiKeyRequired;
-            }
-        }
         s.running = true;
         s.cancel_requested = false;
         Session.setStr(gpa, &s.last_error, "");
@@ -604,8 +613,8 @@ pub const Manager = struct {
             defer gpa.free(draft_root);
             mcp_courses_dir = try a.dupe(u8, draft_root);
             cwd = try std.fs.path.join(a, &.{ draft_root, course_id });
-        } else if (provider == .gemini) {
-            // Gemini resumes "latest" per folder, so each session gets its own folder.
+        } else if (provider == .antigravity) {
+            // Antigravity's read-only tutor works in its own folder, so the course is only ever read.
             cwd = try std.fs.path.join(a, &.{ session_dir_a, "work" });
             try std.Io.Dir.cwd().createDirPath(self.io, cwd);
             include_dir = live_course_dir;
@@ -640,9 +649,34 @@ pub const Manager = struct {
         };
         switch (provider) {
             .claude => try providers.writeClaudeMcpConfig(gpa, self.io, spec.mcp_config_path, spec),
-            .gemini => try providers.writeGeminiWorkspaceSettings(gpa, self.io, cwd, spec),
+            .antigravity => try acp.writeWorkspaceHooks(gpa, self.io, cwd),
             .codex => {},
         }
+
+        var acp_client: ?*acp.Client = null;
+        if (provider == .antigravity) {
+            const write_roots: []const []const u8 = switch (kind) {
+                .tutor => &.{},
+                .author => try a.dupe([]const u8, &.{ cwd, extra_dir }),
+                .plugin => try a.dupe([]const u8, &.{cwd}),
+            };
+            const read_roots: []const []const u8 = if (kind == .tutor) try a.dupe([]const u8, &.{ cwd, live_course_dir }) else &.{};
+            const client = try a.create(acp.Client);
+            client.* = .init(gpa, .{
+                .kind = kind,
+                .cwd = cwd,
+                .resume_id = spec.resume_id,
+                .model = spec.model,
+                .effort = spec.effort,
+                .prompt = if (first_turn) try std.mem.concat(a, u8, &.{ if (kind == .tutor) ANTIGRAVITY_TUTOR_NOTE else ANTIGRAVITY_EDITOR_NOTE, prompt }) else prompt,
+                .read_roots = read_roots,
+                .write_roots = write_roots,
+                .mcp_command = exe,
+                .mcp_args = try a.dupe([]const u8, &.{ "mcp", "--courses-dir", mcp_courses_dir, "--plugins-dir", mcp_plugins_dir, "--sources-dir", self.cfg.sources_dir, "--data-dir", self.cfg.data_dir }),
+            });
+            acp_client = client;
+        }
+        errdefer if (acp_client) |c| c.deinit();
 
         var argv: std.ArrayList([]const u8) = .empty;
         try providers.buildArgv(a, spec, &argv);
@@ -657,9 +691,6 @@ pub const Manager = struct {
                 for (strip) |sk| if (std.mem.eql(u8, k, sk)) continue :outer;
                 try env.put(k, v);
             }
-            if (provider == .gemini and settings.gemini_api_key.len > 0) {
-                try env.put("GEMINI_API_KEY", settings.gemini_api_key);
-            }
         }
 
         const ctx = try gpa.create(Worker);
@@ -671,6 +702,8 @@ pub const Manager = struct {
             .cwd = cwd,
             .env = if (have_env) env else null,
             .first_turn_new_id = if (provider == .claude and first_turn) new_id else "",
+            .include_dir = include_dir,
+            .acp = acp_client,
         };
         const t = std.Thread.spawn(.{}, Worker.run, .{ctx}) catch |err| {
             gpa.destroy(ctx);
@@ -1150,6 +1183,10 @@ const Worker = struct {
     cwd: []const u8,
     env: ?*std.process.Environ.Map,
     first_turn_new_id: []const u8,
+    /// Extra read-only folder (shown relative in the activity list too).
+    include_dir: []const u8 = "",
+    /// Antigravity: the ACP conversation driven over the agent's stdin/stdout (lives in the arena).
+    acp: ?*acp.Client = null,
     stderr_tail: std.ArrayList(u8) = .empty,
     saw_result: bool = false,
     saw_error: bool = false,
@@ -1159,6 +1196,7 @@ const Worker = struct {
         const gpa = mgr.gpa;
         const io = mgr.io;
         defer {
+            if (self.acp) |c| c.deinit();
             self.stderr_tail.deinit(gpa);
             self.arena.deinit();
             gpa.destroy(self.arena);
@@ -1215,12 +1253,21 @@ const Worker = struct {
             .argv = self.argv,
             .cwd = .{ .path = self.cwd },
             .environ_map = self.env,
-            .stdin = .ignore,
+            .stdin = if (self.acp != null) .pipe else .ignore,
             .stdout = .pipe,
             .stderr = .pipe,
             .create_no_window = true,
         });
         var killed = false;
+        // ACP: the turn is over once the agent answers the prompt; then the agent is closed.
+        var acp_done_ms: i64 = 0;
+        if (self.acp) |c| {
+            c.start() catch |err| {
+                child.kill(io);
+                return err;
+            };
+            self.flushAcp(&child);
+        }
         {
             var mr_buf: std.Io.File.MultiReader.Buffer(2) = undefined;
             var mr: std.Io.File.MultiReader = undefined;
@@ -1238,6 +1285,21 @@ const Worker = struct {
                 while (std.mem.indexOfScalar(u8, out_r.buffered(), '\n')) |nl| {
                     self.handleLine(std.mem.trim(u8, out_r.buffered()[0..nl], " \r\t"));
                     out_r.toss(nl + 1);
+                }
+                if (self.acp) |c| {
+                    self.flushAcp(&child);
+                    if (c.done) {
+                        if (acp_done_ms == 0) {
+                            acp_done_ms = nowMs(io);
+                            if (child.stdin) |f| {
+                                f.close(io);
+                                child.stdin = null;
+                            }
+                        } else if (nowMs(io) - acp_done_ms > 3000) {
+                            killed = true;
+                            break;
+                        }
+                    }
                 }
                 const eb = err_r.buffered();
                 if (eb.len > 0) {
@@ -1263,7 +1325,13 @@ const Worker = struct {
         }
         if (killed) {
             child.kill(io);
-            return -1;
+            return if (self.acp) |c| (if (c.done) 0 else -1) else -1;
+        }
+        if (self.acp) |c| {
+            const term = try child.wait(io);
+            _ = term;
+            // A finished conversation counts as success even if the agent exits oddly when closed.
+            return if (c.done) 0 else -1;
         }
         const term = try child.wait(io);
         return switch (term) {
@@ -1285,9 +1353,52 @@ const Worker = struct {
         switch (self.session.provider) {
             .claude => self.claudeEvent(v),
             .codex => self.codexEvent(v),
-            .gemini => self.geminiEvent(v),
+            .antigravity => if (self.acp) |c| {
+                var sink: AcpSink = .{ .worker = self };
+                c.handle(v, &sink) catch {};
+                if (c.saw_error) self.saw_error = true;
+                if (c.done and !c.saw_error) self.saw_result = true;
+            },
         }
     }
+
+    /// Writes queued ACP messages to the agent's stdin (outside the session mutex).
+    fn flushAcp(self: *Worker, child: *std.process.Child) void {
+        const c = self.acp orelse return;
+        if (c.out.items.len == 0) return;
+        defer c.out.clearRetainingCapacity();
+        const f = child.stdin orelse return;
+        f.writeStreamingAll(self.mgr.io, c.out.items) catch {};
+    }
+
+    const AcpSink = struct {
+        worker: *Worker,
+
+        pub fn on(self: *AcpSink, o: acp.Out) void {
+            const w = self.worker;
+            const gpa = w.mgr.gpa;
+            switch (o) {
+                .text => |t| w.emit(.{ .kind = "text", .text = t, .delta = true }),
+                .tool => |t| {
+                    // Paths outside the session's folders show as just the file name.
+                    const rel = w.relativize(t.detail);
+                    const detail = if (std.fs.path.isAbsolute(rel)) std.fs.path.basename(rel) else rel;
+                    w.emit(.{ .kind = "tool", .tool = t.name, .detail = detail });
+                },
+                .status => |t| w.emit(.{ .kind = "status", .text = t }),
+                .err => |t| {
+                    Session.setStr(gpa, &w.session.last_error, t);
+                    w.emit(.{ .kind = "error", .text = t });
+                },
+                .session_id => |sid| Session.setStr(gpa, &w.session.provider_session_id, sid),
+                .usage => |u| {
+                    w.session.input_tokens += u.input;
+                    w.session.output_tokens += u.output;
+                    w.session.cached_tokens += u.cached;
+                },
+            }
+        }
+    };
 
     fn emit(self: *Worker, ev: EventInput) void {
         self.mgr.emitLocked(self.session, ev);
@@ -1305,9 +1416,11 @@ const Worker = struct {
 
     /// Shows paths relative to the working folder so the UI never exposes absolute paths.
     fn relativize(self: *Worker, s: []const u8) []const u8 {
-        if (std.mem.startsWith(u8, s, self.cwd)) {
-            const rest = s[self.cwd.len..];
-            return std.mem.trimStart(u8, rest, "/\\");
+        for ([_][]const u8{ self.cwd, self.include_dir }) |root| {
+            if (root.len > 0 and std.mem.startsWith(u8, s, root)) {
+                const rest = s[root.len..];
+                return std.mem.trimStart(u8, rest, "/\\");
+            }
         }
         return s[0..@min(s.len, 200)];
     }
@@ -1392,32 +1505,6 @@ const Worker = struct {
         }
     }
 
-    fn geminiEvent(self: *Worker, v: std.json.Value) void {
-        const t = json_util.getObjString(v, "type") orelse return;
-        if (std.mem.eql(u8, t, "init")) {
-            const sid = json_util.getObjString(v, "session_id") orelse "gemini";
-            Session.setStr(self.mgr.gpa, &self.session.provider_session_id, sid);
-            self.emit(.{ .kind = "status", .text = "Thinking" });
-        } else if (std.mem.eql(u8, t, "message")) {
-            const role = json_util.getObjString(v, "role") orelse "";
-            if (!std.mem.eql(u8, role, "assistant")) return;
-            const text = json_util.getObjString(v, "content") orelse "";
-            if (text.len > 0) self.emit(.{ .kind = "text", .text = text, .delta = json_util.getObjBool(v, "delta") orelse false });
-        } else if (std.mem.eql(u8, t, "tool_use")) {
-            self.emit(.{ .kind = "tool", .tool = json_util.getObjString(v, "tool_name") orelse "tool", .detail = self.toolDetail(v.object.get("parameters")) });
-        } else if (std.mem.eql(u8, t, "error")) {
-            self.saw_error = true;
-            const msg = json_util.getObjString(v, "message") orelse "Gemini reported an error.";
-            Session.setStr(self.mgr.gpa, &self.session.last_error, msg);
-            self.emit(.{ .kind = "error", .text = msg });
-        } else if (std.mem.eql(u8, t, "result")) {
-            self.saw_result = true;
-            if (v.object.get("stats")) |st| {
-                self.session.input_tokens += @intCast(@max(0, json_util.getObjInt(st, "input_tokens") orelse 0));
-                self.session.output_tokens += @intCast(@max(0, json_util.getObjInt(st, "output_tokens") orelse 0));
-            }
-        }
-    }
 };
 
 // ---------------------------------------------------------------- filesystem helpers

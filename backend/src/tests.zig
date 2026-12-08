@@ -10,6 +10,7 @@ comptime {
     _ = @import("features/workspaces/service.zig");
     _ = @import("features/agents/providers.zig");
     _ = @import("features/agents/manager.zig");
+    _ = @import("features/agents/acp.zig");
     _ = @import("features/pipeline/book_ingest.zig");
     _ = @import("features/authoring/state.zig");
     _ = @import("features/authoring/courses.zig");

@@ -501,7 +501,7 @@ export interface IngestedBookListResponse {
 
 // ---------------------------------------------------------------- Agents (tutor + authoring)
 
-export type AgentProviderId = "claude" | "codex" | "gemini";
+export type AgentProviderId = "claude" | "codex" | "antigravity";
 export type AgentKind = "tutor" | "author" | "plugin";
 
 export interface AgentModelOption {
@@ -530,7 +530,6 @@ export interface AgentProviderInfo {
 export interface AgentSettings {
   claude_auth: "subscription" | "api_key" | string;
   codex_auth: "subscription" | "api_key" | string;
-  gemini_api_key_set: boolean;
   default_provider: string;
   tutor_model: string;
   author_model: string;
@@ -539,8 +538,6 @@ export interface AgentSettings {
 export interface AgentSettingsUpdate {
   claude_auth?: string;
   codex_auth?: string;
-  /** Write-only; never returned. */
-  gemini_api_key?: string;
   default_provider?: string;
   tutor_model?: string;
   author_model?: string;

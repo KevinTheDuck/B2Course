@@ -40,7 +40,7 @@ B2Course turns technical books into interactive courses and runs them locally. E
 - **Local first.** One small executable, no account, no cloud service. Progress is stored on your machine.
 - **Learn by doing.** Lessons, checks and labs sit side by side, and labs run in a real toolchain that B2Course sets up with one click.
 - **Plugin driven.** Runners, lesson blocks and writing styles are plugins. A course carries the plugins it needs.
-- **Assistant ready.** Optional tutor, course author and plugin builder assistants run through the Claude Code, Codex or Gemini CLI.
+- **Assistant ready.** Optional tutor, course author and plugin builder assistants run through Claude Code, Codex or Antigravity.
 
 ## Screenshots
 
@@ -108,7 +108,9 @@ Install and sign in to one of the supported CLIs. B2Course detects it automatica
 | --- | --- |
 | Anthropic | [Claude Code](https://docs.claude.com/en/docs/claude-code) (`claude`) |
 | OpenAI | [Codex CLI](https://github.com/openai/codex) (`codex`) |
-| Google | [Gemini CLI](https://github.com/google-gemini/gemini-cli) (`gemini`) |
+| Google | [Antigravity](https://antigravity.google) (`agy`), experimental |
+
+Antigravity uses your own Antigravity account, under [Google's terms](https://antigravity.google/terms).
 
 ### Updates
 
