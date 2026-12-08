@@ -1,0 +1,120 @@
+name: Tools
+
+# Installs every catalog tool (backend/src/features/deps/tools.json) into a temporary data folder
+# with the app's own installer and runs each tool's own check, the same way on every OS. Then the
+# plugin self-test and a few real uses. No tool-specific code: every step reads the catalog.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/src/features/deps/**"
+      - "plugins/**"
+      - "scripts/ci/**"
+      - ".github/workflows/tools.yml"
+  pull_request:
+    paths:
+      - "backend/src/features/deps/**"
+      - "plugins/**"
+      - "scripts/ci/**"
+      - ".github/workflows/tools.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tools-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ZIG_VERSION: 0.17.1
+
+jobs:
+  tools:
+    name: Tools (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The repository uses SHA-256 object IDs. actions/checkout always creates a SHA-1 repository
+      # on the runner, so it cannot fetch our commits; check out with plain git instead.
+      - name: Check out
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          git init -q --object-format=sha256 .
+          git config --local http.https://github.com/.extraheader \
+            "AUTHORIZATION: basic $(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')"
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git -c protocol.version=2 fetch -q --no-tags --depth=1 origin "+${GITHUB_SHA}:refs/remotes/origin/ci"
+          git config --local --unset-all http.https://github.com/.extraheader
+          git checkout -q --detach "${GITHUB_SHA}"
+          git log --oneline -1
+
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: ${{ env.ZIG_VERSION }}
+
+      - name: Build backend
+        working-directory: backend
+        run: zig build -Doptimize=ReleaseSafe
+
+      - name: Prepare
+        run: |
+          echo "B2C=$PWD/backend/zig-out/bin/b2course --data-dir $RUNNER_TEMP/b2c" >> "$GITHUB_ENV"
+          echo "WORK=$RUNNER_TEMP/work" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/work"
+          { echo "## ${{ matrix.os }}"; echo; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Install every catalog tool
+        run: |
+          { echo "### Install"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          $B2C deps install --all --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run every tool's check
+        if: ${{ !cancelled() }}
+        run: |
+          { echo; echo "### Checks"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          $B2C deps check --all --markdown | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Python package with uv
+        if: ${{ !cancelled() }}
+        env:
+          UV_PYTHON_DOWNLOADS: never
+          UV_NO_CONFIG: "1"
+        run: |
+          export UV_CACHE_DIR="$WORK/uv-cache"
+          py="$($B2C deps run -- python -c "import sys; print(sys.executable)" | tr -d '\r')"
+          echo "private Python: $py"
+          $B2C deps run -- uv venv "$WORK/venv" --python "$py"
+          $B2C deps run -- uv pip install --python "$WORK/venv" numpy
+          if [[ "$RUNNER_OS" == "Windows" ]]; then vpy="$WORK/venv/Scripts/python.exe"; else vpy="$WORK/venv/bin/python"; fi
+          "$vpy" -c "import numpy, sys; print('numpy', numpy.__version__, 'on', sys.version.split()[0])"
+
+      - name: cpp-runner self-test
+        if: ${{ !cancelled() }}
+        run: $B2C deps run -- python scripts/ci/py3shim.py plugins/cpp-runner/tests/test_cpp_runner.py
+
+      - name: Headless Blender render
+        if: ${{ !cancelled() }}
+        run: $B2C deps run -- blender -b --factory-startup -P scripts/ci/blender_render.py -- "$WORK/frame.png"
+
+      - name: import std with Clang (macOS)
+        if: ${{ !cancelled() && runner.os == 'macOS' }}
+        run: |
+          { echo; echo "### import std with Clang"; echo; } >> "$GITHUB_STEP_SUMMARY"
+          status=0
+          for dir in "$RUNNER_TEMP"/b2c/deps/cxx-*/*/bin "$RUNNER_TEMP"/b2c/deps/clang-*/*/bin; do
+            [[ -x "$dir/clang++" ]] || continue
+            echo "::group::$dir"
+            out="$(bash scripts/ci/clang-import-std.sh "$dir" "$WORK/import-std-$(basename "$(dirname "$dir")")" 2>&1)" || status=1
+            echo "$out"
+            echo "::endgroup::"
+            echo "- \`$(basename "$(dirname "$dir")")\`: $(grep '^RESULT:' <<<"$out" | sed 's/^RESULT: //')" >> "$GITHUB_STEP_SUMMARY"
+          done
+          exit $status

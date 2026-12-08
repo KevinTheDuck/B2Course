@@ -5,6 +5,7 @@ comptime {
     _ = @import("core/json_util.zig");
     _ = @import("core/sqlite.zig");
     _ = @import("core/zip_util.zig");
+    _ = @import("core/xz.zig");
     _ = @import("features/courses/parser.zig");
     _ = @import("features/workspaces/service.zig");
     _ = @import("features/agents/providers.zig");
@@ -15,6 +16,8 @@ comptime {
     _ = @import("features/progress/activity.zig");
     _ = @import("features/plugins/carry.zig");
     _ = @import("features/deps/spec.zig");
+    _ = @import("features/deps/catalog.zig");
+    _ = @import("features/deps/cli.zig");
     _ = @import("features/deps/runtime.zig");
     _ = @import("features/deps/install.zig");
     _ = @import("features/deps/service.zig");

@@ -30,6 +30,7 @@ const plugins_enabled = @import("features/plugins/enabled.zig");
 const mcp_server = @import("features/mcp/server.zig");
 const deps_handler = @import("features/deps/handler.zig");
 const deps_runtime = @import("features/deps/runtime.zig");
+const deps_cli = @import("features/deps/cli.zig");
 const limitations_handler = @import("features/limitations/handler.zig");
 
 const ServerContext = struct {
@@ -137,6 +138,9 @@ pub fn main(init: std.process.Init) !void {
         try runCliImport(gpa, io, cfg, pos_args.items[1..]);
     } else if (std.mem.eql(u8, cmd, "env")) {
         try runCliEnv(gpa, io, cfg, pos_args.items[1..]);
+    } else if (std.mem.eql(u8, cmd, "deps")) {
+        const code = try deps_cli.run(gpa, io, pos_args.items[1..]);
+        if (code != 0) std.process.exit(code);
     } else if (std.mem.eql(u8, cmd, "delete-course")) {
         try runCliDeleteCourse(gpa, io, cfg, pos_args.items[1..]);
     } else if (std.mem.eql(u8, cmd, "clean-orphans")) {
@@ -165,6 +169,8 @@ fn printUsage(io: std.Io) !void {
         \\  b2course export <course-id> <output.b2c>
         \\  b2course import <input.b2c>
         \\  b2course env <check|setup|clean> <course-id> [--include-workspaces]
+        \\  b2course deps <list|install|check|verify> [<tool[@version]>... | --all] [--platform P | --all-platforms] [--markdown]
+        \\  b2course deps run -- <command> [args...]   (with the private tools on PATH)
         \\  b2course delete-course <course-id>
         \\  b2course clean-orphans
         \\

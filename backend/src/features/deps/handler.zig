@@ -120,7 +120,7 @@ fn handleInstall(gpa: Allocator, a: Allocator, io: std.Io, cfg: config_mod.AppCo
             try http_server.sendError(gpa, req, .bad_request, "NO_DOWNLOAD", "No download is available for this platform", spec.platform_key);
             return;
         };
-        const job_id = install.start(gpa, io, dep.id, recipe.archive.version, recipe.archive.target.?) catch |err| {
+        const job_id = install.start(gpa, io, dep.id, recipe.archive.version, recipe.archive.target.?, &.{}) catch |err| {
             try http_server.sendError(gpa, req, .internal_server_error, "INSTALL_FAILED", @errorName(err), dep_id);
             return;
         };

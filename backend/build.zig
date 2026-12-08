@@ -25,11 +25,41 @@ fn sqliteLib(b: *std.Build, target: std.Build.ResolvedTarget) *std.Build.Step.Co
     return b.addLibrary(.{ .name = "sqlite3", .linkage = .static, .root_module = mod });
 }
 
+/// XZ Embedded (0BSD, vendor/xz-embedded): a streaming .xz decoder for `.tar.xz` tool downloads.
+/// Zig's std xz reader holds a whole xz block in memory; Blender and LLVM ship single blocks of
+/// several GB.
+fn xzLib(b: *std.Build, target: std.Build.ResolvedTarget) *std.Build.Step.Compile {
+    const mod = b.createModule(.{
+        .target = target,
+        .optimize = .ReleaseFast,
+        .link_libc = true,
+    });
+    mod.addIncludePath(b.path("vendor/xz-embedded"));
+    mod.addCSourceFiles(.{
+        .root = b.path("vendor/xz-embedded"),
+        .files = &.{ "xz_crc32.c", "xz_crc64.c", "xz_dec_stream.c", "xz_dec_lzma2.c", "xz_dec_bcj.c" },
+        .flags = &.{
+            "-DXZ_USE_CRC64",
+            "-DXZ_DEC_ANY_CHECK",
+            "-DXZ_DEC_X86",
+            "-DXZ_DEC_ARM",
+            "-DXZ_DEC_ARMTHUMB",
+            "-DXZ_DEC_ARM64",
+            "-DXZ_DEC_POWERPC",
+            "-DXZ_DEC_IA64",
+            "-DXZ_DEC_SPARC",
+            "-DXZ_DEC_RISCV",
+        },
+    });
+    return b.addLibrary(.{ .name = "xz", .linkage = .static, .root_module = mod });
+}
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     const strip = b.option(bool, "strip", "Strip debug info (smaller release binaries)") orelse false;
     const sqlite = sqliteLib(b, target);
+    const xz = xzLib(b, target);
 
     const root_mod = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
@@ -39,6 +69,7 @@ pub fn build(b: *std.Build) void {
         .strip = strip,
     });
     root_mod.linkLibrary(sqlite);
+    root_mod.linkLibrary(xz);
 
     const exe = b.addExecutable(.{
         .name = "b2course",
@@ -59,6 +90,7 @@ pub fn build(b: *std.Build) void {
         .link_libc = true,
     });
     test_mod.linkLibrary(sqlite);
+    test_mod.linkLibrary(xz);
 
     const unit_tests = b.addTest(.{
         .root_module = test_mod,

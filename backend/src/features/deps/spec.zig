@@ -78,7 +78,7 @@ pub const Warning = struct {
 
 pub const Warnings = ?*std.ArrayList(Warning);
 
-fn warn(a: Allocator, warns: Warnings, dep_id: []const u8, declared_by: []const u8, unsupported: bool, comptime fmt: []const u8, args: anytype) !void {
+pub fn warn(a: Allocator, warns: Warnings, dep_id: []const u8, declared_by: []const u8, unsupported: bool, comptime fmt: []const u8, args: anytype) !void {
     const list = warns orelse return;
     try list.append(a, .{ .dep_id = dep_id, .declared_by = declared_by, .text = try std.fmt.allocPrint(a, fmt, args), .unsupported = unsupported });
 }
@@ -95,7 +95,7 @@ fn contains(list: []const []const u8, s: []const u8) bool {
 }
 
 /// Warns about keys of `obj` that are not in `known` (fields a newer format may add).
-fn warnUnknownKeys(a: Allocator, warns: Warnings, dep_id: []const u8, by: []const u8, obj: std.json.Value, known: []const []const u8, where: []const u8) !void {
+pub fn warnUnknownKeys(a: Allocator, warns: Warnings, dep_id: []const u8, by: []const u8, obj: std.json.Value, known: []const []const u8, where: []const u8) !void {
     if (obj != .object) return;
     var it = obj.object.iterator();
     while (it.next()) |kv| {
@@ -107,7 +107,7 @@ fn warnUnknownKeys(a: Allocator, warns: Warnings, dep_id: []const u8, by: []cons
     }
 }
 
-pub const ArchiveKind = enum { tar_gz, tar_xz, zip };
+pub const ArchiveKind = enum { tar_gz, tar_xz, zip, dmg, appimage };
 
 /// Archive format from the URL's file name; null when the format is not supported.
 pub fn archiveKind(url: []const u8) ?ArchiveKind {
@@ -115,7 +115,40 @@ pub fn archiveKind(url: []const u8) ?ArchiveKind {
     if (std.ascii.endsWithIgnoreCase(path, ".tar.gz") or std.ascii.endsWithIgnoreCase(path, ".tgz")) return .tar_gz;
     if (std.ascii.endsWithIgnoreCase(path, ".tar.xz") or std.ascii.endsWithIgnoreCase(path, ".txz")) return .tar_xz;
     if (std.ascii.endsWithIgnoreCase(path, ".zip")) return .zip;
+    if (std.ascii.endsWithIgnoreCase(path, ".dmg")) return .dmg;
+    if (std.ascii.endsWithIgnoreCase(path, ".appimage")) return .appimage;
     return null;
+}
+
+/// Parses one platform's file (`url`, `sha256`, `size`, `bin`). Null, with a warning, when it is
+/// unusable: not https, an unsupported file type, a bad checksum or a bin path leaving the archive.
+pub fn parseTarget(a: Allocator, t: std.json.Value, warns: Warnings, dep_id: []const u8, by: []const u8, platform: []const u8) !?ArchiveTarget {
+    if (t != .object) {
+        try warn(a, warns, dep_id, by, false, "file for {s} must be an object", .{platform});
+        return null;
+    }
+    try warnUnknownKeys(a, warns, dep_id, by, t, &known_target_keys, try std.fmt.allocPrint(a, "file for {s}", .{platform}));
+    const url = json_util.getObjString(t, "url") orelse "";
+    const sha = json_util.getObjString(t, "sha256") orelse "";
+    const bins = try stringOrArray(a, t.object.get("bin"));
+    var bins_ok = true;
+    for (bins) |b| if (!isSafeRelPath(b)) {
+        bins_ok = false;
+    };
+    const url_ok = isAllowedDownloadUrl(url);
+    const kind_ok = archiveKind(url) != null;
+    if (!url_ok) try warn(a, warns, dep_id, by, false, "file for {s}: url must be https", .{platform});
+    if (url_ok and !kind_ok) try warn(a, warns, dep_id, by, true, "file for {s}: file type of {s} is not supported (use .tar.gz, .tgz, .tar.xz, .zip, .dmg or .AppImage)", .{ platform, url });
+    if (!isHex64(sha)) try warn(a, warns, dep_id, by, false, "file for {s}: sha256 must be the 64-hex checksum", .{platform});
+    if (!bins_ok) try warn(a, warns, dep_id, by, false, "file for {s}: bin paths must stay inside the archive", .{platform});
+    if (!(url_ok and kind_ok and isHex64(sha) and bins_ok)) return null;
+    const size = json_util.getObjInt(t, "size") orelse 0;
+    return .{
+        .url = try a.dupe(u8, url),
+        .sha256 = try std.ascii.allocLowerString(a, sha),
+        .size = @intCast(@max(0, size)),
+        .bin = bins,
+    };
 }
 
 pub const Requirement = struct {
@@ -176,7 +209,7 @@ pub fn isSafeRelPath(p: []const u8) bool {
     return true;
 }
 
-fn isHex64(s: []const u8) bool {
+pub fn isHex64(s: []const u8) bool {
     if (s.len != 64) return false;
     for (s) |c| if (!std.ascii.isHex(c)) return false;
     return true;
@@ -191,7 +224,7 @@ pub fn isAllowedDownloadUrl(url: []const u8) bool {
     return false;
 }
 
-fn stringOrArray(a: Allocator, v: ?std.json.Value) ![]const []const u8 {
+pub fn stringOrArray(a: Allocator, v: ?std.json.Value) ![]const []const u8 {
     const val = v orelse return &.{};
     var out: std.ArrayList([]const u8) = .empty;
     switch (val) {
@@ -206,7 +239,7 @@ fn str(a: Allocator, v: std.json.Value, key: []const u8) ![]const u8 {
     return a.dupe(u8, json_util.getObjString(v, key) orelse "");
 }
 
-fn parseCheck(a: Allocator, v: std.json.Value, warns: Warnings, dep_id: []const u8, by: []const u8) !?Check {
+pub fn parseCheck(a: Allocator, v: std.json.Value, warns: Warnings, dep_id: []const u8, by: []const u8) !?Check {
     if (v != .object) {
         try warn(a, warns, dep_id, by, false, "check must be an object (or an array of objects)", .{});
         return null;
@@ -243,31 +276,7 @@ fn parseRecipe(a: Allocator, v: std.json.Value, warns: Warnings, dep_id: []const
             while (pit.next()) |kv| if (!contains(&known_platforms, kv.key_ptr.*)) {
                 try warn(a, warns, dep_id, by, true, "archive: platform \"{s}\" is not supported", .{kv.key_ptr.*});
             };
-            if (pv.object.get(platform_key)) |t| if (t == .object) {
-                try warnUnknownKeys(a, warns, dep_id, by, t, &known_target_keys, "archive " ++ platform_key);
-                const url = json_util.getObjString(t, "url") orelse "";
-                const sha = json_util.getObjString(t, "sha256") orelse "";
-                const bins = try stringOrArray(a, t.object.get("bin"));
-                var bins_ok = true;
-                for (bins) |b| if (!isSafeRelPath(b)) {
-                    bins_ok = false;
-                };
-                const url_ok = isAllowedDownloadUrl(url);
-                const kind_ok = archiveKind(url) != null;
-                if (!url_ok) try warn(a, warns, dep_id, by, false, "archive for {s}: url must be https", .{platform_key});
-                if (url_ok and !kind_ok) try warn(a, warns, dep_id, by, true, "archive for {s}: file type of {s} is not supported (use .tar.gz, .tgz, .tar.xz or .zip)", .{ platform_key, url });
-                if (!isHex64(sha)) try warn(a, warns, dep_id, by, false, "archive for {s}: sha256 must be the 64-hex checksum", .{platform_key});
-                if (!bins_ok) try warn(a, warns, dep_id, by, false, "archive for {s}: bin paths must stay inside the archive", .{platform_key});
-                if (url_ok and kind_ok and isHex64(sha) and bins_ok) {
-                    const size = json_util.getObjInt(t, "size") orelse 0;
-                    target = .{
-                        .url = try a.dupe(u8, url),
-                        .sha256 = try std.ascii.allocLowerString(a, sha),
-                        .size = @intCast(@max(0, size)),
-                        .bin = bins,
-                    };
-                }
-            };
+            if (pv.object.get(platform_key)) |t| target = try parseTarget(a, t, warns, dep_id, by, platform_key);
         };
         return .{ .archive = .{ .version = try a.dupe(u8, version), .source = try str(a, v, "source"), .target = target } };
     }
