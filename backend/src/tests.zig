@@ -311,3 +311,41 @@ test "deleteCourseProgress, deleteCourseCompletely, and cleanupOrphanedEnvsAndWo
     var keep_env = try std.Io.Dir.cwd().openDir(io, data_dir ++ "/envs/c-keep", .{});
     keep_env.close(io);
 }
+
+test "staticCacheControl marks hashed assets immutable and index.html no-cache" {
+    const http_server = @import("core/http_server.zig");
+    try std.testing.expectEqualStrings("public, max-age=31536000, immutable", http_server.staticCacheControl("assets/index-AbC123.js"));
+    try std.testing.expectEqualStrings("no-cache", http_server.staticCacheControl("index.html"));
+    try std.testing.expectEqualStrings("public, max-age=3600", http_server.staticCacheControl("favicon.svg"));
+}
+
+test "getChapterDetail parses only the requested chapter" {
+    const course_svc = @import("features/courses/service.zig");
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+
+    const root = "/tmp/b2c_test_single_chapter";
+    std.Io.Dir.cwd().deleteTree(io, root) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, root) catch {};
+
+    try std.Io.Dir.cwd().createDirPath(io, root ++ "/c1/chapters/ch1");
+    try std.Io.Dir.cwd().createDirPath(io, root ++ "/c1/chapters/ch2");
+    try std.Io.Dir.cwd().writeFile(io, .{
+        .sub_path = root ++ "/c1/course.json",
+        .data = "{\"id\":\"c1\",\"title\":\"T\",\"chapters\":[{\"id\":\"ch1\",\"number\":1,\"title\":\"Ch1\"},{\"id\":\"ch2\",\"number\":2,\"title\":\"Ch2\"}]}",
+    });
+    try std.Io.Dir.cwd().writeFile(io, .{
+        .sub_path = root ++ "/c1/chapters/ch1/lesson.md",
+        .data =
+        \\:::step{id="s1" title="Intro" minutes="5"}
+        \\Hello world.
+        \\:::endstep
+        ,
+    });
+    // Missing or unreadable sibling chapter lesson.md must not interfere with opening ch1.
+    var detail = try course_svc.getChapterDetail(gpa, io, root, "c1", "ch1");
+    defer detail.deinit(gpa);
+    try std.testing.expectEqualStrings("ch1", detail.summary.id);
+    try std.testing.expectEqual(@as(usize, 1), detail.summary.step_count);
+    try std.testing.expectEqual(@as(usize, 0), detail.summary.exercise_count);
+}

@@ -12,6 +12,7 @@ pub fn handleInvoke(
     io: std.Io,
     cfg: config_mod.AppConfig,
     db: *sqlite.Db,
+    db_mutex: *std.Io.Mutex,
     ws_id: []const u8,
     mode: []const u8,
     req: *std.http.Server.Request,
@@ -62,6 +63,8 @@ pub fn handleInvoke(
     defer gpa.free(result_json);
 
     if (std.mem.eql(u8, mode, "test")) {
+        db_mutex.lockUncancelable(io);
+        defer db_mutex.unlock(io);
         service.recordRunInDb(gpa, db, parts, result_json) catch {};
     }
 

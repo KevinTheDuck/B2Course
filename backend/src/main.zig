@@ -700,14 +700,10 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
                 try ws_handler.handleEvents(gpa, io, cfg, ws_id, req);
                 return;
             } else if (req.head.method == .POST and std.mem.eql(u8, action, "run")) {
-                ctx.db_mutex.lockUncancelable(io);
-                defer ctx.db_mutex.unlock(io);
-                try runner_handler.handleInvoke(gpa, io, cfg, ctx.db, ws_id, "run", req);
+                try runner_handler.handleInvoke(gpa, io, cfg, ctx.db, &ctx.db_mutex, ws_id, "run", req);
                 return;
             } else if (req.head.method == .POST and std.mem.eql(u8, action, "test")) {
-                ctx.db_mutex.lockUncancelable(io);
-                defer ctx.db_mutex.unlock(io);
-                try runner_handler.handleInvoke(gpa, io, cfg, ctx.db, ws_id, "test", req);
+                try runner_handler.handleInvoke(gpa, io, cfg, ctx.db, &ctx.db_mutex, ws_id, "test", req);
                 return;
             }
         }
@@ -715,15 +711,11 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
 
     // Activity (Library stats)
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/activity")) {
-        ctx.db_mutex.lockUncancelable(io);
-        defer ctx.db_mutex.unlock(io);
-        try activity.handleGetActivity(gpa, io, cfg, ctx.db, req);
+        try activity.handleGetActivity(gpa, io, cfg, ctx.db, &ctx.db_mutex, req);
         return;
     }
     if (req.head.method == .POST and std.mem.eql(u8, path, "/api/v1/activity/heartbeat")) {
-        ctx.db_mutex.lockUncancelable(io);
-        defer ctx.db_mutex.unlock(io);
-        try activity.handleHeartbeat(gpa, io, cfg, ctx.db, req);
+        try activity.handleHeartbeat(gpa, io, cfg, ctx.db, &ctx.db_mutex, req);
         return;
     }
 
@@ -732,25 +724,31 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         const rest = path["/api/v1/progress/".len..];
         var segs: [6][]const u8 = undefined;
         const n = splitSegs(rest, &segs);
-        ctx.db_mutex.lockUncancelable(io);
-        defer ctx.db_mutex.unlock(io);
 
         if (n == 1 and req.head.method == .GET) {
+            ctx.db_mutex.lockUncancelable(io);
+            defer ctx.db_mutex.unlock(io);
             try progress_handler.handleGetProgress(gpa, ctx.db, segs[0], req);
             return;
         } else if (n == 3 and req.head.method == .PUT and std.mem.eql(u8, segs[1], "steps")) {
+            ctx.db_mutex.lockUncancelable(io);
+            defer ctx.db_mutex.unlock(io);
             try progress_handler.handleUpdateStep(gpa, ctx.db, segs[0], segs[2], req);
             return;
         } else if (n == 3 and req.head.method == .POST and std.mem.eql(u8, segs[1], "checks")) {
-            try progress_handler.handleSubmitCheck(gpa, io, cfg, ctx.db, segs[0], segs[2], req);
+            try progress_handler.handleSubmitCheck(gpa, io, cfg, ctx.db, &ctx.db_mutex, segs[0], segs[2], req);
             return;
         } else if (n == 4 and req.head.method == .POST and std.mem.eql(u8, segs[1], "exercises") and std.mem.eql(u8, segs[3], "hint")) {
-            try progress_handler.handleUnlockHint(gpa, io, cfg, ctx.db, segs[0], segs[2], req);
+            try progress_handler.handleUnlockHint(gpa, io, cfg, ctx.db, &ctx.db_mutex, segs[0], segs[2], req);
             return;
         } else if (n == 3 and req.head.method == .POST and std.mem.eql(u8, segs[1], "interviews")) {
+            ctx.db_mutex.lockUncancelable(io);
+            defer ctx.db_mutex.unlock(io);
             try progress_handler.handleSubmitInterview(gpa, ctx.db, segs[0], segs[2], req);
             return;
         } else if (n == 3 and req.head.method == .PUT and std.mem.eql(u8, segs[1], "notes")) {
+            ctx.db_mutex.lockUncancelable(io);
+            defer ctx.db_mutex.unlock(io);
             try progress_handler.handleSaveNote(gpa, ctx.db, segs[0], segs[2], req);
             return;
         }
@@ -864,7 +862,7 @@ fn serveStaticSpa(
     if (std.Io.Dir.cwd().readFileAlloc(io, full_path, gpa, .limited(32 * 1024 * 1024))) |data| {
         defer gpa.free(data);
         const body = if (req.head.method == .HEAD) "" else data;
-        try http_server.sendBytes(req, .ok, http_server.guessContentType(rel_path), body, null);
+        try http_server.sendBytesCached(req, .ok, http_server.guessContentType(rel_path), body, http_server.staticCacheControl(rel_path));
         return true;
     } else |_| {}
 
@@ -877,7 +875,7 @@ fn serveStaticSpa(
         if (std.Io.Dir.cwd().readFileAlloc(io, index_path, gpa, .limited(8 * 1024 * 1024))) |html| {
             defer gpa.free(html);
             const body = if (req.head.method == .HEAD) "" else html;
-            try http_server.sendBytes(req, .ok, "text/html; charset=utf-8", body, null);
+            try http_server.sendBytesCached(req, .ok, "text/html; charset=utf-8", body, http_server.staticCacheControl("index.html"));
             return true;
         } else |_| {}
     }

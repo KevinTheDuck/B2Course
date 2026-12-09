@@ -318,26 +318,47 @@ pub fn getChapterDetail(
 ) !ChapterDetail {
     if (!isSafeId(course_id) or !isSafeId(chapter_id)) return error.InvalidId;
 
-    var course = try getCourseDetail(gpa, io, courses_dir, course_id);
-    defer course.deinit(gpa);
+    // Read only course.json to locate the requested chapter metadata, without parsing every chapter.
+    const manifest_path = try std.fs.path.join(gpa, &.{ courses_dir, course_id, "course.json" });
+    defer gpa.free(manifest_path);
+    const course_raw = std.Io.Dir.cwd().readFileAlloc(io, manifest_path, gpa, .limited(2 * 1024 * 1024)) catch return error.CourseNotFound;
+    defer gpa.free(course_raw);
 
-    var found_summary: ?model.ChapterSummary = null;
-    for (course.chapters) |ch| {
-        if (std.mem.eql(u8, ch.id, chapter_id)) {
-            found_summary = .{
-                .id = try gpa.dupe(u8, ch.id),
-                .number = ch.number,
-                .title = try gpa.dupe(u8, ch.title),
-                .part = try gpa.dupe(u8, ch.part),
-                .summary = try gpa.dupe(u8, ch.summary),
-                .estimated_minutes = ch.estimated_minutes,
-                .step_count = ch.step_count,
-                .exercise_count = ch.exercise_count,
-            };
+    var course_parsed = try std.json.parseFromSlice(std.json.Value, gpa, course_raw, .{});
+    defer course_parsed.deinit();
+    if (course_parsed.value != .object) return error.InvalidCourseManifest;
+
+    var ch_num: usize = 1;
+    var ch_title: []const u8 = chapter_id;
+    var ch_part: []const u8 = "";
+    var ch_sum: []const u8 = "";
+    var ch_est: usize = 20;
+    var found = false;
+
+    if (json_util.getObjArray(course_parsed.value, "chapters")) |arr| {
+        for (arr, 0..) |item, idx| {
+            if (item != .object) continue;
+            const cid = json_util.getObjString(item, "id") orelse continue;
+            if (!std.mem.eql(u8, cid, chapter_id)) continue;
+            found = true;
+            ch_title = json_util.getObjString(item, "title") orelse cid;
+            ch_part = json_util.getObjString(item, "part") orelse "";
+            ch_sum = json_util.getObjString(item, "summary") orelse "";
+            ch_num = @intCast(@max(1, json_util.getObjInt(item, "number") orelse @as(i64, @intCast(idx + 1))));
+            ch_est = @intCast(@max(1, json_util.getObjInt(item, "estimated_minutes") orelse 20));
             break;
         }
     }
-    var summary = found_summary orelse return error.ChapterNotFound;
+    if (!found) return error.ChapterNotFound;
+
+    var summary: model.ChapterSummary = .{
+        .id = try gpa.dupe(u8, chapter_id),
+        .number = ch_num,
+        .title = try gpa.dupe(u8, ch_title),
+        .part = try gpa.dupe(u8, ch_part),
+        .summary = try gpa.dupe(u8, ch_sum),
+        .estimated_minutes = ch_est,
+    };
     errdefer summary.deinit(gpa);
 
     const chapter_dir = try std.fs.path.join(gpa, &.{ courses_dir, course_id, "chapters", chapter_id });
@@ -357,9 +378,11 @@ pub fn getChapterDetail(
         exercises.deinit(gpa);
     }
 
+    var exercise_count: usize = 0;
     for (parsed.steps) |step| {
         for (step.blocks) |blk| {
             if (blk == .exercise) {
+                exercise_count += 1;
                 const ex_dir = try std.fs.path.join(gpa, &.{ chapter_dir, blk.exercise.path });
                 defer gpa.free(ex_dir);
                 const ex_man = try loadExerciseManifest(gpa, io, ex_dir);
@@ -367,6 +390,8 @@ pub fn getChapterDetail(
             }
         }
     }
+    summary.step_count = parsed.steps.len;
+    summary.exercise_count = exercise_count;
 
     return .{
         .course_id = try gpa.dupe(u8, course_id),

@@ -40,6 +40,7 @@ pub fn handleSubmitCheck(
     io: std.Io,
     cfg: config_mod.AppConfig,
     db: *sqlite.Db,
+    db_mutex: *std.Io.Mutex,
     course_id: []const u8,
     check_id: []const u8,
     req: *std.http.Server.Request,
@@ -91,7 +92,11 @@ pub fn handleSubmitCheck(
         }
     }
 
-    try repo.upsertCheckAttempt(db, course_id, check_id, chapter_id, passed, body);
+    {
+        db_mutex.lockUncancelable(io);
+        defer db_mutex.unlock(io);
+        try repo.upsertCheckAttempt(db, course_id, check_id, chapter_id, passed, body);
+    }
 
     var aw: std.Io.Writer.Allocating = .init(gpa);
     defer aw.deinit();
@@ -108,6 +113,7 @@ pub fn handleUnlockHint(
     io: std.Io,
     cfg: config_mod.AppConfig,
     db: *sqlite.Db,
+    db_mutex: *std.Io.Mutex,
     course_id: []const u8,
     exercise_id: []const u8,
     req: *std.http.Server.Request,
@@ -140,7 +146,11 @@ pub fn handleUnlockHint(
     };
     defer manifest.deinit(gpa);
 
-    const unlocked = try repo.upsertHintUnlock(db, course_id, exercise_id, req_level);
+    const unlocked = blk: {
+        db_mutex.lockUncancelable(io);
+        defer db_mutex.unlock(io);
+        break :blk try repo.upsertHintUnlock(db, course_id, exercise_id, req_level);
+    };
 
     var aw: std.Io.Writer.Allocating = .init(gpa);
     defer aw.deinit();

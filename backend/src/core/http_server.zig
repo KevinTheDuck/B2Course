@@ -93,6 +93,27 @@ test "error names become sentences" {
     try std.testing.expectEqualStrings("Something went wrong. Try again.", friendlyError("Unexpected"));
 }
 
+pub fn staticCacheControl(rel_path: []const u8) []const u8 {
+    if (std.mem.startsWith(u8, rel_path, "assets/")) return "public, max-age=31536000, immutable";
+    if (std.mem.eql(u8, rel_path, "index.html")) return "no-cache";
+    return "public, max-age=3600";
+}
+
+pub fn sendBytesCached(
+    req: *std.http.Server.Request,
+    status: std.http.Status,
+    content_type: []const u8,
+    bytes: []const u8,
+    cache_control: []const u8,
+) !void {
+    const headers = [_]std.http.Header{
+        .{ .name = "content-type", .value = content_type },
+        .{ .name = "cache-control", .value = cache_control },
+        .{ .name = "access-control-allow-origin", .value = "*" },
+    };
+    try req.respond(bytes, .{ .status = status, .extra_headers = &headers });
+}
+
 pub fn sendBytes(
     req: *std.http.Server.Request,
     status: std.http.Status,
