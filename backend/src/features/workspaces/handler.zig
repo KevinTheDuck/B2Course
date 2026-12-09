@@ -330,6 +330,14 @@ pub fn handleReset(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id:
     try sendWorkspaceResponse(gpa, io, req, ws_id, ws_dir, parts);
 }
 
+pub fn writeSnapshotEvent(w: *std.Io.Writer, ws_id: []const u8, ws_dir: []const u8) !void {
+    try w.writeAll("event: snapshot\ndata: {\"workspace_id\":");
+    try json_util.writeJsonString(w, ws_id);
+    try w.writeAll(",\"disk_path\":");
+    try json_util.writeJsonString(w, ws_dir);
+    try w.writeAll("}\n\n");
+}
+
 pub fn handleEvents(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id: []const u8, req: *std.http.Server.Request) !void {
     const parts = service.decodeWorkspaceId(ws_id) catch {
         try http_server.sendError(gpa, req, .bad_request, "INVALID_WORKSPACE_ID", "Invalid workspace_id", null);
@@ -347,7 +355,7 @@ pub fn handleEvents(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id
     var bw = try req.respondStreaming(&sbuf, .{
         .respond_options = .{ .status = .ok, .extra_headers = &headers },
     });
-    try bw.writer.print("event: snapshot\ndata: {{\"workspace_id\":\"{s}\",\"disk_path\":\"{s}\"}}\n\n", .{ ws_id, ws_dir });
+    try writeSnapshotEvent(&bw.writer, ws_id, ws_dir);
     try http_server.flushStream(&bw);
 
     var prev_sig: u64 = computeWorkspaceSig(gpa, io, ws_dir) catch 0;
@@ -357,7 +365,9 @@ pub fn handleEvents(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, ws_id
         const cur_sig = computeWorkspaceSig(gpa, io, ws_dir) catch 0;
         if (cur_sig != prev_sig) {
             prev_sig = cur_sig;
-            bw.writer.print("event: changed\ndata: {{\"workspace_id\":\"{s}\"}}\n\n", .{ws_id}) catch break;
+            bw.writer.writeAll("event: changed\ndata: {\"workspace_id\":") catch break;
+            json_util.writeJsonString(&bw.writer, ws_id) catch break;
+            bw.writer.writeAll("}\n\n") catch break;
             http_server.flushStream(&bw) catch break;
         } else {
             bw.writer.writeAll(": keepalive\n\n") catch break;

@@ -788,6 +788,89 @@ pub fn validateChapter(
 
 /// Clones (or updates) a course repo, then installs any plugins the course carries that this
 /// install is missing (reported in `report`).
+pub const GitSourceSpec = struct {
+    clone_url: []u8,
+    branch: ?[]u8 = null,
+    derived_id: []u8,
+
+    pub fn deinit(self: *GitSourceSpec, gpa: Allocator) void {
+        gpa.free(self.clone_url);
+        if (self.branch) |b| gpa.free(b);
+        gpa.free(self.derived_id);
+    }
+};
+
+/// Normalizes a pasted repo URL (stripping `?query`/`#fragment` and `/tree/<branch>` web links)
+/// and derives a filesystem-safe temporary clone id (converting dots/punctuation to `-`).
+pub fn parseGitSourceAlloc(
+    gpa: Allocator,
+    repo_url: []const u8,
+    course_id_opt: ?[]const u8,
+    branch_opt: ?[]const u8,
+) !GitSourceSpec {
+    var clean = std.mem.trim(u8, repo_url, " \t\r\n");
+    if (std.mem.startsWith(u8, clean, "http://") or std.mem.startsWith(u8, clean, "https://")) {
+        if (std.mem.indexOfAny(u8, clean, "?#")) |q| {
+            clean = clean[0..q];
+        }
+    }
+    clean = std.mem.trimEnd(u8, clean, "/");
+
+    var inferred_branch: ?[]u8 = null;
+    errdefer if (inferred_branch) |b| gpa.free(b);
+
+    if ((std.mem.startsWith(u8, clean, "http://") or std.mem.startsWith(u8, clean, "https://"))) {
+        if (std.mem.indexOf(u8, clean, "/tree/")) |tree_idx| {
+            const base_part = clean[0..tree_idx];
+            const branch_part = clean[tree_idx + "/tree/".len ..];
+            if (branch_part.len > 0) {
+                clean = base_part;
+                if (branch_opt == null) {
+                    inferred_branch = try gpa.dupe(u8, branch_part);
+                }
+            }
+        }
+    }
+
+    const derived_id = if (course_id_opt) |explicit| blk: {
+        if (!isSafeId(explicit)) return error.InvalidCourseId;
+        break :blk try gpa.dupe(u8, explicit);
+    } else try sanitizeRepoIdAlloc(gpa, deriveRepoName(clean));
+    errdefer gpa.free(derived_id);
+
+    const branch_owned = if (branch_opt) |br|
+        try gpa.dupe(u8, br)
+    else if (inferred_branch) |ib| blk: {
+        inferred_branch = null;
+        break :blk ib;
+    } else null;
+    errdefer if (branch_owned) |b| gpa.free(b);
+
+    return .{
+        .clone_url = try gpa.dupe(u8, clean),
+        .branch = branch_owned,
+        .derived_id = derived_id,
+    };
+}
+
+fn sanitizeRepoIdAlloc(gpa: Allocator, raw_name: []const u8) ![]u8 {
+    var out: std.ArrayList(u8) = .empty;
+    errdefer out.deinit(gpa);
+    for (raw_name) |c| {
+        if (out.items.len >= 128) break;
+        const ok = (c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9') or c == '-' or c == '_';
+        try out.append(gpa, if (ok) c else '-');
+    }
+    const trimmed = std.mem.trim(u8, out.items, "-");
+    if (trimmed.len == 0 or !isSafeId(trimmed)) {
+        out.deinit(gpa);
+        return gpa.dupe(u8, "imported-course");
+    }
+    const dup = try gpa.dupe(u8, trimmed);
+    out.deinit(gpa);
+    return dup;
+}
+
 pub fn importCourseFromGit(
     gpa: Allocator,
     io: std.Io,
@@ -799,9 +882,10 @@ pub fn importCourseFromGit(
     access_token: []const u8,
     report: *plugin_carry.InstallReport,
 ) !model.CourseSummary {
-    const derived_id = course_id_opt orelse deriveRepoName(repo_url);
-    if (!isSafeId(derived_id)) return error.InvalidCourseId;
+    var src = try parseGitSourceAlloc(gpa, repo_url, course_id_opt, branch_opt);
+    defer src.deinit(gpa);
 
+    const derived_id = src.derived_id;
     const target_dir = try std.fs.path.join(gpa, &.{ courses_dir, derived_id });
     defer gpa.free(target_dir);
 
@@ -811,19 +895,33 @@ pub fn importCourseFromGit(
         break :blk true;
     };
 
+    if (exists) {
+        const git_dir = try std.fs.path.join(gpa, &.{ target_dir, ".git" });
+        defer gpa.free(git_dir);
+        var gd = std.Io.Dir.cwd().openDir(io, git_dir, .{}) catch return error.CourseAlreadyExists;
+        gd.close(io);
+    }
+
+    var cleanup_target = false;
+    errdefer if (cleanup_target) std.Io.Dir.cwd().deleteTree(io, target_dir) catch {};
+
     var argv: std.ArrayList([]const u8) = .empty;
     defer argv.deinit(gpa);
     if (exists) {
         try argv.appendSlice(gpa, &.{ "git", "-C", target_dir, "pull", "--ff-only" });
     } else {
         try argv.appendSlice(gpa, &.{ "git", "clone", "--depth", "1" });
-        if (branch_opt) |br| try argv.appendSlice(gpa, &.{ "--branch", br });
-        try argv.appendSlice(gpa, &.{ "--", repo_url, target_dir });
+        if (src.branch) |br| try argv.appendSlice(gpa, &.{ "--branch", br });
+        try argv.appendSlice(gpa, &.{ "--", src.clone_url, target_dir });
+        cleanup_target = true;
     }
-    const code = try runGit(gpa, io, argv.items, repo_url, access_token);
+    const code = try runGit(gpa, io, argv.items, src.clone_url, access_token);
     if (code != 0) return if (exists) error.GitPullFailed else if (access_token.len == 0) error.GitCloneFailedMaybePrivate else error.GitCloneFailed;
 
-    var summary = try loadCourseSummary(gpa, io, target_dir);
+    var summary = loadCourseSummary(gpa, io, target_dir) catch |err| switch (err) {
+        error.FileNotFound => return error.MissingCourseJson,
+        else => return err,
+    };
     errdefer summary.deinit(gpa);
 
     // Courses are looked up by the id in course.json, so the folder must carry that id even when
@@ -834,6 +932,7 @@ pub fn importCourseFromGit(
     if (!exists and course_id_opt == null and !std.mem.eql(u8, summary.id, derived_id)) {
         if (!isSafeId(summary.id)) {
             std.Io.Dir.cwd().deleteTree(io, target_dir) catch {};
+            cleanup_target = false;
             return error.InvalidCourseId;
         }
         const by_id = try std.fs.path.join(gpa, &.{ courses_dir, summary.id });
@@ -847,18 +946,21 @@ pub fn importCourseFromGit(
         if (already) {
             // Same course already in the library: update that copy instead of keeping a duplicate.
             std.Io.Dir.cwd().deleteTree(io, target_dir) catch {};
+            cleanup_target = false;
             const git_dir = try std.fs.path.join(gpa, &.{ by_id, ".git" });
             defer gpa.free(git_dir);
             var gd = std.Io.Dir.cwd().openDir(io, git_dir, .{}) catch return error.CourseAlreadyExists;
             gd.close(io);
-            const pull_code = try runGit(gpa, io, &.{ "git", "-C", by_id, "pull", "--ff-only" }, repo_url, access_token);
+            const pull_code = try runGit(gpa, io, &.{ "git", "-C", by_id, "pull", "--ff-only" }, src.clone_url, access_token);
             if (pull_code != 0) return error.GitPullFailed;
             summary.deinit(gpa);
             summary = try loadCourseSummary(gpa, io, by_id);
         } else {
             try std.Io.Dir.rename(std.Io.Dir.cwd(), target_dir, std.Io.Dir.cwd(), by_id, io);
+            cleanup_target = false;
         }
     }
+    cleanup_target = false;
 
     report.* = plugin_carry.installFromCourse(gpa, io, plugins_dir, final_dir) catch .{};
     return summary;
@@ -869,7 +971,16 @@ pub fn importCourseFromGit(
 /// in the remote URL, or in the cloned repo's `.git/config`, and it is never stored.
 fn runGit(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_url: []const u8, token: []const u8) !u32 {
     const res = try runGitCapture(gpa, io, argv, repo_url, token, 180);
-    gpa.free(res.out);
+    defer gpa.free(res.out);
+    if (res.code != 0) {
+        std.log.warn("git failed (exit={d}): {s}", .{ res.code, res.out[0..@min(res.out.len, 500)] });
+        if (res.code == 127 or
+            std.mem.indexOf(u8, res.out, "symbol lookup error") != null or
+            std.mem.indexOf(u8, res.out, "cannot open shared object") != null)
+        {
+            return error.GitExecFailed;
+        }
+    }
     return res.code;
 }
 
@@ -905,9 +1016,11 @@ pub fn runGitCapture(gpa: Allocator, io: std.Io, argv: []const []const u8, repo_
         }
         _ = std.base64.standard.Encoder.encode(enc, cred);
         header_buf = try std.fmt.allocPrint(gpa, "Authorization: Basic {s}", .{enc});
-        try env.put("GIT_CONFIG_COUNT", "1");
-        try env.put("GIT_CONFIG_KEY_0", "http.extraHeader");
-        try env.put("GIT_CONFIG_VALUE_0", header_buf.?);
+        try env.put("GIT_CONFIG_COUNT", "2");
+        try env.put("GIT_CONFIG_KEY_0", "credential.helper");
+        try env.put("GIT_CONFIG_VALUE_0", "");
+        try env.put("GIT_CONFIG_KEY_1", "http.extraHeader");
+        try env.put("GIT_CONFIG_VALUE_1", header_buf.?);
     }
     const res = std.process.run(gpa, io, .{
         .argv = argv,

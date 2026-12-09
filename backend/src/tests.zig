@@ -349,3 +349,88 @@ test "getChapterDetail parses only the requested chapter" {
     try std.testing.expectEqual(@as(usize, 1), detail.summary.step_count);
     try std.testing.expectEqual(@as(usize, 0), detail.summary.exercise_count);
 }
+
+test "parseGitSourceAlloc handles dots, query strings, .git suffix, and /tree/<branch>" {
+    const course_svc = @import("features/courses/service.zig");
+    const gpa = std.testing.allocator;
+
+    var s1 = try course_svc.parseGitSourceAlloc(gpa, "https://github.com/org/my.cpp.course.git?ref=1", null, null);
+    defer s1.deinit(gpa);
+    try std.testing.expectEqualStrings("https://github.com/org/my.cpp.course.git", s1.clone_url);
+    try std.testing.expectEqualStrings("my-cpp-course", s1.derived_id);
+    try std.testing.expect(s1.branch == null);
+
+    var s2 = try course_svc.parseGitSourceAlloc(gpa, "https://github.com/org/repo/tree/v2-branch/", null, null);
+    defer s2.deinit(gpa);
+    try std.testing.expectEqualStrings("https://github.com/org/repo", s2.clone_url);
+    try std.testing.expectEqualStrings("v2-branch", s2.branch.?);
+    try std.testing.expectEqualStrings("repo", s2.derived_id);
+}
+
+test "importCourseFromGit cleans up non-course repo and imports dot-named repo" {
+    const course_svc = @import("features/courses/service.zig");
+    const plugin_carry = @import("features/plugins/carry.zig");
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+
+    const root = "/tmp/b2c_test_git_import";
+    std.Io.Dir.cwd().deleteTree(io, root) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, root) catch {};
+
+    const bad_repo = root ++ "/bad.repo";
+    const good_repo = root ++ "/my.cpp.course";
+    const courses_dir = root ++ "/courses";
+    const plugins_dir = root ++ "/plugins";
+    try std.Io.Dir.cwd().createDirPath(io, bad_repo);
+    try std.Io.Dir.cwd().createDirPath(io, good_repo);
+    try std.Io.Dir.cwd().createDirPath(io, courses_dir);
+    try std.Io.Dir.cwd().createDirPath(io, plugins_dir);
+
+    const git_id: []const []const u8 = &.{ "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false" };
+    for ([_][]const u8{ bad_repo, good_repo }) |r| {
+        const init_res = try course_svc.runGitCapture(gpa, io, &.{ "git", "init", "-q", "-b", "main", r }, "", "", 30);
+        gpa.free(init_res.out);
+    }
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = bad_repo ++ "/README.md", .data = "not a course\n" });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = good_repo ++ "/course.json", .data = "{\"id\":\"cpp-dots\",\"title\":\"Cpp Dots\",\"chapters\":[]}\n" });
+
+    for ([_][]const u8{ bad_repo, good_repo }) |r| {
+        const add_res = try course_svc.runGitCapture(gpa, io, &.{ "git", "-C", r, "add", "." }, "", "", 30);
+        gpa.free(add_res.out);
+        const commit_argv = try std.mem.concat(gpa, []const u8, &.{ &.{ "git", "-C", r }, git_id, &.{ "commit", "-q", "-m", "init" } });
+        defer gpa.free(commit_argv);
+        const cm_res = try course_svc.runGitCapture(gpa, io, commit_argv, "", "", 30);
+        gpa.free(cm_res.out);
+    }
+
+    var rep1: plugin_carry.InstallReport = .{};
+    defer rep1.deinit(gpa);
+    try std.testing.expectError(error.MissingCourseJson, course_svc.importCourseFromGit(gpa, io, courses_dir, plugins_dir, bad_repo, null, null, "", &rep1));
+    // Target clone dir must have been cleaned up on failure.
+    try std.testing.expectError(error.FileNotFound, std.Io.Dir.cwd().openDir(io, courses_dir ++ "/bad-repo", .{}));
+
+    var rep2: plugin_carry.InstallReport = .{};
+    defer rep2.deinit(gpa);
+    var summary = try course_svc.importCourseFromGit(gpa, io, courses_dir, plugins_dir, good_repo, null, null, "", &rep2);
+    defer summary.deinit(gpa);
+    try std.testing.expectEqualStrings("cpp-dots", summary.id);
+    var final_dir = try std.Io.Dir.cwd().openDir(io, courses_dir ++ "/cpp-dots", .{});
+    final_dir.close(io);
+}
+
+test "writeSnapshotEvent produces valid escaped JSON for Windows-style paths" {
+    const ws_handler = @import("features/workspaces/handler.zig");
+    const gpa = std.testing.allocator;
+    var aw: std.Io.Writer.Allocating = .init(gpa);
+    defer aw.deinit();
+
+    const win_path = "C:\\Users\\a\"b\\workspaces\\ws1";
+    try ws_handler.writeSnapshotEvent(&aw.writer, "c1--ch1--ex1", win_path);
+    const out = aw.writer.buffered();
+    const prefix = "event: snapshot\ndata: ";
+    try std.testing.expect(std.mem.startsWith(u8, out, prefix));
+    const json_part = std.mem.trimEnd(u8, out[prefix.len..], "\n");
+    var parsed = try std.json.parseFromSlice(std.json.Value, gpa, json_part, .{});
+    defer parsed.deinit();
+    try std.testing.expectEqualStrings(win_path, parsed.value.object.get("disk_path").?.string);
+}

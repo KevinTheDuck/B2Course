@@ -131,6 +131,10 @@ pub fn handleUnlockHint(
         try http_server.sendError(gpa, req, .bad_request, "MISSING_CHAPTER_ID", "Missing chapter_id", null);
         return;
     };
+    if (!course_svc.isSafeId(course_id) or !course_svc.isSafeId(chapter_id) or !course_svc.isSafeId(exercise_id)) {
+        try http_server.sendError(gpa, req, .bad_request, "INVALID_ID", "Invalid course, chapter, or exercise ID", null);
+        return;
+    }
     const req_level = json_util.getObjInt(parsed.value, "level") orelse 1;
 
     const ex_dir = try ws_svc.getExerciseDir(gpa, cfg.courses_dir, .{

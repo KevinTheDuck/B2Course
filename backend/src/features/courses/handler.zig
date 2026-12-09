@@ -165,7 +165,8 @@ pub fn handleImportGit(gpa: Allocator, io: std.Io, cfg: config_mod.AppConfig, re
             error.GitCloneFailed => "Couldn't get this course. Check the address and the access token.",
             error.GitPullFailed => "This course is already in your library and couldn't be updated.",
             error.GitUnavailable => "Install Git to add courses this way.",
-            error.InvalidCourseId => "This doesn't look like a B2Course course.",
+            error.GitExecFailed => "Git couldn't run on this computer. Check your Git installation or app log.",
+            error.InvalidCourseId, error.MissingCourseJson, error.InvalidCourseManifest => "This doesn't look like a B2Course course.",
             error.CourseAlreadyExists => "This course is already in your library.",
             else => @errorName(err),
         };

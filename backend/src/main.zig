@@ -724,6 +724,10 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         const rest = path["/api/v1/progress/".len..];
         var segs: [6][]const u8 = undefined;
         const n = splitSegs(rest, &segs);
+        if (n == 0 or !courses_svc.isSafeId(segs[0])) {
+            try http_server.sendError(gpa, req, .bad_request, "INVALID_COURSE_ID", "Invalid course ID", null);
+            return;
+        }
 
         if (n == 1 and req.head.method == .GET) {
             ctx.db_mutex.lockUncancelable(io);
