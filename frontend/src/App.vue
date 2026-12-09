@@ -222,7 +222,11 @@ function onGlobalKeyDown(e: KeyboardEvent) {
     );
 
   const hasModalOpen =
-    vim.paletteOpen || vim.exOpen || vim.settingsOpen || Boolean(document.querySelector('[role="alertdialog"]'));
+    vim.paletteOpen ||
+    vim.exOpen ||
+    vim.settingsOpen ||
+    updates.modalOpen ||
+    Boolean(document.querySelector('[role="alertdialog"]'));
 
   const handled = handleVimKeyEvent(
     {
@@ -255,7 +259,10 @@ function onGlobalKeyDown(e: KeyboardEvent) {
       openSettings: () => {
         vim.settingsOpen = true;
       },
-      closeOverlays: () => vim.closeAllOverlays(),
+      closeOverlays: () => {
+        vim.closeAllOverlays();
+        if (!updates.restarting) updates.modalOpen = false;
+      },
       blurActiveInput: () => active?.blur(),
       navigateTo: navigateToPage,
     }

@@ -69,8 +69,18 @@ watch(
   }
 );
 
+const readyChapters = computed(() => courses.chapters.filter((c) => c.step_count > 0));
+
 const totalMinutes = computed(() =>
-  courses.chapters.reduce((sum, ch) => sum + (ch.estimated_minutes || 0), 0)
+  readyChapters.value.reduce((sum, ch) => sum + (ch.estimated_minutes || 0), 0)
+);
+
+watch(
+  () => readyChapters.value.length,
+  (len) => {
+    if (len === 0) cursor.value = 0;
+    else if (cursor.value >= len) cursor.value = len - 1;
+  }
 );
 
 const filteredConcepts = computed(() => {
@@ -107,14 +117,14 @@ onMounted(async () => {
   ]);
   vim.registerPageListActions({
     moveCursor(delta) {
-      const n = courses.chapters.length;
+      const n = readyChapters.value.length;
       if (!n || tab.value !== "chapters") return;
       cursor.value = Math.max(0, Math.min(n - 1, cursor.value + delta));
       const el = listEl.value?.querySelector(`[data-ch-idx="${cursor.value}"]`) as HTMLElement | null;
       el?.scrollIntoView({ block: "nearest" });
     },
     jumpCursor(edge) {
-      const n = courses.chapters.length;
+      const n = readyChapters.value.length;
       if (!n || tab.value !== "chapters") return;
       cursor.value = edge === "top" ? 0 : n - 1;
       const el = listEl.value?.querySelector(`[data-ch-idx="${cursor.value}"]`) as HTMLElement | null;
@@ -122,7 +132,7 @@ onMounted(async () => {
     },
     activateSelected() {
       if (tab.value !== "chapters") return;
-      const ch = courses.chapters[cursor.value];
+      const ch = readyChapters.value[cursor.value];
       if (ch) openChapter(ch.id);
     },
     focusSearch() {
@@ -197,7 +207,7 @@ onUnmounted(() => {
         aria-label="Course view"
       />
       <span class="label">
-        {{ courses.chapters.length }} chapters · {{ totalMinutes }} min
+        {{ readyChapters.length }} chapters · {{ totalMinutes }} min
       </span>
     </div>
 
@@ -209,7 +219,7 @@ onUnmounted(() => {
       style="display: flex; flex-direction: column; gap: 8px"
     >
       <article
-        v-for="(ch, idx) in courses.chapters.filter((c) => c.step_count > 0)"
+        v-for="(ch, idx) in readyChapters"
         :key="ch.id"
         :data-ch-idx="idx"
         class="panel ch-row"

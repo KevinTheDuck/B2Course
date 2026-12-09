@@ -595,6 +595,24 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         return;
     }
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/config")) {
+        const exe_raw = std.process.executablePathAlloc(io, gpa) catch try gpa.dupe(u8, "b2course");
+        defer gpa.free(exe_raw);
+        const exe = if (std.mem.endsWith(u8, exe_raw, " (deleted)"))
+            exe_raw[0 .. exe_raw.len - " (deleted)".len]
+        else
+            exe_raw;
+        const in_appimage = if (core_environ.get()) |env|
+            if (env.get("B2COURSE_APPIMAGE")) |v| v.len > 0 else false
+        else
+            false;
+        const install_kind: []const u8 = if (in_appimage)
+            "appimage"
+        else if (updates_app.detect(gpa, io)) |inst| blk: {
+            const k = @tagName(inst.kind);
+            gpa.free(inst.dir);
+            break :blk k;
+        } else |_| "desktop";
+
         var aw: std.Io.Writer.Allocating = .init(gpa);
         defer aw.deinit();
         const w = &aw.writer;
@@ -608,7 +626,11 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         try json_util.writeJsonString(w, cfg.data_dir);
         try w.writeAll(",\"host\":");
         try json_util.writeJsonString(w, cfg.host);
-        try w.print(",\"port\":{d}}}", .{cfg.port});
+        try w.print(",\"port\":{d},\"executable_path\":", .{cfg.port});
+        try json_util.writeJsonString(w, exe);
+        try w.writeAll(",\"install_kind\":");
+        try json_util.writeJsonString(w, install_kind);
+        try w.writeByte('}');
         try http_server.sendJson(req, .ok, aw.writer.buffered());
         return;
     }

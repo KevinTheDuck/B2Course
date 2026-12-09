@@ -110,7 +110,7 @@ onUnmounted(() => {
             <dt>Language</dt>
             <dd class="mono">{{ p.runner.language }}</dd>
             <dt>Modes</dt>
-            <dd class="mono">{{ p.runner.profiles.join(", ") }} (default: {{ settings.state.defaultProfile }})</dd>
+            <dd class="mono">{{ p.runner.profiles.join(", ") }} (default: {{ settings.state.defaultProfile || p.runner.default_profile || p.runner.profiles[0] || "default" }})</dd>
           </template>
           <template v-if="p.frontend">
             <dt>Page script</dt>

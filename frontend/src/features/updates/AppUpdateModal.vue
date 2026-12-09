@@ -1,11 +1,27 @@
 <script setup lang="ts">
-import { computed, watch } from "vue";
+import { computed, onMounted, onUnmounted, watch } from "vue";
 import AppIcon from "@/shared/components/AppIcon.vue";
 import { useUpdatesStore } from "./store";
 
 /** The app update: installing it (portable copies) or where to get it. */
 const updates = useUpdatesStore();
 const app = computed(() => updates.app);
+
+function onWindowKeydown(ev: KeyboardEvent) {
+  if (ev.key === "Escape" && updates.modalOpen && !updates.restarting) {
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+    updates.modalOpen = false;
+  }
+}
+
+onMounted(() => {
+  window.addEventListener("keydown", onWindowKeydown, true);
+});
+
+onUnmounted(() => {
+  window.removeEventListener("keydown", onWindowKeydown, true);
+});
 
 watch(
   () => updates.modalOpen,

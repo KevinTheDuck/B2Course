@@ -248,11 +248,13 @@ const mcpConfigJson = computed(() => {
   const cfg = pipeline.config;
   const coursesDir = cfg?.courses_dir || "/path/to/B2Course/courses";
   const root = coursesDir.endsWith("/courses") ? coursesDir.slice(0, -"/courses".length) : "";
+  const command =
+    cfg?.executable_path || (root ? `${root}/backend/zig-out/bin/b2course` : "b2course");
   return JSON.stringify(
     {
       mcpServers: {
         b2course: {
-          command: root ? `${root}/backend/zig-out/bin/b2course` : "./backend/zig-out/bin/b2course",
+          command,
           args: [
             "mcp",
             "--courses-dir", coursesDir,
@@ -433,6 +435,10 @@ onMounted(async () => {
       <!-- OWN AGENT -->
       <div v-else class="panel author-mcp">
         <p class="muted">Add this MCP server to Claude Code, Codex, Cursor or another agent.</p>
+        <p v-if="pipeline.config?.install_kind === 'appimage'" class="muted" style="font-size: 0.85em">
+          Note: this AppImage unpacks to a temporary mount path while open; for persistent external MCP use, point
+          <span class="mono">command</span> to a standalone <span class="mono">b2course</span> CLI binary.
+        </p>
         <pre class="author-prompt-box mono">{{ mcpConfigJson }}</pre>
         <button type="button" class="btn sm" @click="copy(mcpConfigJson)">
           <AppIcon name="copy" :size="13" /> Copy

@@ -27,6 +27,8 @@ export interface AppConfigResponse {
   data_dir: string;
   host: string;
   port: number;
+  executable_path?: string;
+  install_kind?: string;
 }
 
 export interface CourseSummary {
