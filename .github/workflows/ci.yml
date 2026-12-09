@@ -55,6 +55,7 @@ jobs:
         run: |
           bun install --frozen-lockfile
           bun run typecheck
+          bun test
 
       - name: Version
         id: version
