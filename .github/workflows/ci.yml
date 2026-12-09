@@ -229,14 +229,26 @@ jobs:
           appimg="$(ls desktop/target/${{ matrix.triple }}/release/bundle/appimage/*.AppImage | head -n 1)"
           test -n "$appimg"
           work="$(mktemp -d)"
-          trap 'kill "${srv_pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
+          trap 'rc=$?; kill "${srv_pid:-}" 2>/dev/null || true; if [ "$rc" -ne 0 ] && [ -f "$work/srv.log" ]; then cat "$work/srv.log"; fi; rm -rf "$work"' EXIT
           chmod +x "$appimg"
           (cd "$work" && "$appimg" --appimage-extract >/dev/null)
           appdir="$work/squashfs-root"
+          plugins_dir="$(dirname "$(find "$appdir/usr" -name 'cpp-runner' -type d | head -n 1)")"
+          frontend_dir="$(dirname "$(find "$appdir/usr" -path '*/frontend/dist/index.html' -type f | head -n 1)")"
+          test -d "$plugins_dir"
+          test -d "$frontend_dir"
           export XDG_DATA_HOME="$work/data"
-          mkdir -p "$work/data"
+          py_bin="$(command -v python3)"
+          test -n "$py_bin"
+          mkdir -p "$work/data/deps/python-sys/bin"
+          printf '#!/bin/sh\nexec "%s" "$@"\n' "$py_bin" >"$work/data/deps/python-sys/bin/python3"
+          chmod +x "$work/data/deps/python-sys/bin/python3"
+          cat >"$work/data/deps/installed.json" <<'EOF'
+          {"deps":[{"id":"python","version":"3.12.0","dir":"python-sys","bin":["bin"]}]}
+          EOF
           APPDIR="$appdir" \
           APPIMAGE="$appimg" \
+          B2COURSE_APPIMAGE="$appimg" \
           LD_LIBRARY_PATH="$appdir/usr/lib:" \
           PYTHONHOME="$appdir/usr/" \
           PYTHONPATH="$appdir/usr/share/pyshared/:" \
@@ -245,9 +257,9 @@ jobs:
               --host 127.0.0.1 --port 47499 --no-open \
               --data-dir "$work/data" \
               --courses-dir "$work/data/courses" \
-              --plugins-dir "$appdir/usr/lib/B2Course/plugins" \
+              --plugins-dir "$plugins_dir" \
               --sources-dir "$work/data/sources" \
-              --frontend-dir "$appdir/usr/lib/B2Course/frontend/dist" \
+              --frontend-dir "$frontend_dir" \
               >"$work/srv.log" 2>&1 &
           srv_pid=$!
           for _ in $(seq 1 40); do
@@ -255,11 +267,22 @@ jobs:
             sleep 0.25
           done
           curl -fsS http://127.0.0.1:47499/api/v1/health | grep -q '"status":"ok"'
+          curl -fsS http://127.0.0.1:47499/api/v1/config | grep -q '"install_kind":"appimage"'
           rpc_out="$(curl -fsS -X POST -H 'Content-Type: application/json' \
             --data '{"method":"runner/detect","params":{}}' \
             http://127.0.0.1:47499/api/v1/plugins/cpp-runner/rpc)"
           echo "cpp-runner detect: $rpc_out"
           echo "$rpc_out" | grep -q '"ok":true'
+          mkdir -p "$work/sample.repo"
+          printf '{"id":"smoke-git","title":"Smoke Git","version":"0.1.0","chapters":[]}\n' >"$work/sample.repo/course.json"
+          git -C "$work/sample.repo" init -q
+          git -C "$work/sample.repo" add course.json
+          git -C "$work/sample.repo" -c user.email=smoke@test -c user.name=Smoke commit -q -m init
+          git_out="$(curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data "{\"repo_url\":\"$work/sample.repo\",\"access_token\":\"dummy\"}" \
+            http://127.0.0.1:47499/api/v1/courses/import/git)"
+          echo "git import: $git_out"
+          echo "$git_out" | grep -q '"id":"smoke-git"'
 
       - name: Collect installers
         run: |
