@@ -280,7 +280,10 @@ async function copy(text: string) {
 onMounted(async () => {
   await Promise.all([pipeline.refreshAll(), courses.fetchCourses()]);
   styles.value = (await client().listWritingStyles()).options;
-  courseId.value = courses.currentCourseId || courses.courses[0]?.id || "";
+  const validCurrent = courses.courses.some((c) => c.id === courses.currentCourseId)
+    ? courses.currentCourseId
+    : "";
+  courseId.value = validCurrent || courses.courses[0]?.id || "";
   if (!courses.courses.length) tab.value = "new";
 });
 </script>

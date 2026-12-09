@@ -33,34 +33,40 @@ const allItems = computed<PaletteItem[]>(() => {
   const activeChapterId = courses.currentChapterId;
 
   // Pages
+  items.push({
+    id: "page-library",
+    group: "Page",
+    label: "Library",
+    search: "page library home courses",
+    keys: ["g", "l"],
+    action: () => router.push("/"),
+  });
+  if (activeCourseId) {
+    items.push(
+      {
+        id: "page-course",
+        group: "Page",
+        label: "Course Overview & Ledger",
+        search: "page course overview chapters ledger",
+        keys: ["g", "c"],
+        action: () => router.push(`/courses/${encodeURIComponent(activeCourseId)}`),
+      },
+      {
+        id: "page-studio",
+        group: "Page",
+        label: "Studio",
+        search: "page studio reader code workspace",
+        keys: ["g", "s"],
+        action: () =>
+          router.push(
+            activeChapterId
+              ? `/courses/${encodeURIComponent(activeCourseId)}/chapters/${encodeURIComponent(activeChapterId)}`
+              : `/courses/${encodeURIComponent(activeCourseId)}`
+          ),
+      }
+    );
+  }
   items.push(
-    {
-      id: "page-library",
-      group: "Page",
-      label: "Library",
-      search: "page library home courses",
-      keys: ["g", "l"],
-      action: () => router.push("/"),
-    },
-    {
-      id: "page-course",
-      group: "Page",
-      label: "Course Overview & Ledger",
-      search: "page course overview chapters ledger",
-      keys: ["g", "c"],
-      action: () => router.push(`/courses/${encodeURIComponent(activeCourseId)}`),
-    },
-    {
-      id: "page-studio",
-      group: "Page",
-      label: "Studio",
-      search: "page studio reader code workspace",
-      keys: ["g", "s"],
-      action: () =>
-        router.push(
-          `/courses/${encodeURIComponent(activeCourseId)}/chapters/${encodeURIComponent(activeChapterId)}`
-        ),
-    },
     {
       id: "page-plugins",
       group: "Page",

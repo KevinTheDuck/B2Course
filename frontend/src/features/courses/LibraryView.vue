@@ -220,7 +220,7 @@ async function confirmDeleteCourse() {
 onMounted(async () => {
   void loadActivity();
   await courses.fetchCourses();
-  if (courses.currentCourseId) {
+  if (courses.currentCourseId && courses.courses.some((c) => c.id === courses.currentCourseId)) {
     void courses.fetchCourseDetail(courses.currentCourseId);
   }
   vim.registerPageListActions({

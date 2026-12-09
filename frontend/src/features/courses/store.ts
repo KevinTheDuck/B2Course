@@ -42,7 +42,11 @@ export const useCoursesStore = defineStore("courses", () => {
   const currentChapterId = ref<string>(last.chapter ?? "");
   watch([currentCourseId, currentChapterId], ([course, chapter]) => {
     try {
-      localStorage.setItem(LAST_KEY, JSON.stringify({ course, chapter }));
+      if (!course && !chapter) {
+        localStorage.removeItem(LAST_KEY);
+      } else {
+        localStorage.setItem(LAST_KEY, JSON.stringify({ course, chapter }));
+      }
     } catch {
       /* storage unavailable */
     }
@@ -108,13 +112,29 @@ export const useCoursesStore = defineStore("courses", () => {
     return Math.round((chapterCompletedCount.value / steps.value.length) * 100);
   });
 
+  function clearLoadedCourse() {
+    currentCourse.value = null;
+    chapters.value = [];
+    progress.value = null;
+    ledger.value = null;
+    currentChapter.value = null;
+    steps.value = [];
+    exercises.value = [];
+  }
+
   async function fetchCourses() {
     loadingList.value = true;
     try {
       const res = await client().listCourses();
       courses.value = res.courses;
-      if (res.courses.length > 0 && !res.courses.some((c) => c.id === currentCourseId.value)) {
+      if (res.courses.length === 0) {
+        currentCourseId.value = "";
+        currentChapterId.value = "";
+        clearLoadedCourse();
+      } else if (!res.courses.some((c) => c.id === currentCourseId.value)) {
         currentCourseId.value = res.courses[0].id;
+        currentChapterId.value = "";
+        clearLoadedCourse();
       }
     } catch (err) {
       toast.show(`Failed to load courses: ${(err as Error).message}`, "err");
@@ -142,6 +162,11 @@ export const useCoursesStore = defineStore("courses", () => {
         currentChapterId.value = "";
       }
     } catch (err) {
+      if (currentCourseId.value === courseId && !courses.value.some((c) => c.id === courseId)) {
+        currentCourseId.value = "";
+        currentChapterId.value = "";
+        clearLoadedCourse();
+      }
       toast.show(`Failed to load course ${courseId}: ${(err as Error).message}`, "err");
     }
   }
@@ -271,13 +296,15 @@ export const useCoursesStore = defineStore("courses", () => {
   }
 
   async function deleteCourse(courseId: string): Promise<CleanupResultResponse> {
+    const wasSelected = currentCourseId.value === courseId || currentCourse.value?.id === courseId;
     const res = await client().deleteCourse(courseId);
     await fetchCourses();
-    if (currentCourse.value?.id === courseId) {
-      currentCourse.value = null;
-      chapters.value = [];
-      progress.value = null;
-      ledger.value = null;
+    if (wasSelected) {
+      clearLoadedCourse();
+      if (courses.value.length === 0) {
+        currentCourseId.value = "";
+        currentChapterId.value = "";
+      }
     }
     toast.show("Course deleted", "ok");
     return res;
