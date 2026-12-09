@@ -278,9 +278,37 @@ export interface TextureLayers {
   image: string;
   size: string;
   position: string;
+  /** Exact seamless vertical repeat distance (in px) for GPU-composited drift animations. */
+  driftY: number;
 }
 
 const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
+function deterministicGrainSvg(color: string, baseAlpha: number): string {
+  // Deterministic PRNG over an 80x80 tile: crisp two-tone film grain without expensive <feTurbulence>.
+  let seed = 0x5f3759df;
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const hi = Math.min(0.42, baseAlpha * 1.65);
+  const lo = Math.min(0.24, baseAlpha * 0.85);
+  const rectsLo: string[] = [];
+  const rectsHi: string[] = [];
+  for (let i = 0; i < 56; i++) {
+    const x = Math.floor(next() * 79);
+    const y = Math.floor(next() * 79);
+    const sz = next() > 0.72 ? "1.4" : "1";
+    const target = next() > 0.45 ? rectsHi : rectsLo;
+    target.push(`<rect x='${x}' y='${y}' width='${sz}' height='${sz}'/>`);
+  }
+  return (
+    `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'>` +
+    `<g fill='${color}' fill-opacity='${hi.toFixed(3)}'>${rectsHi.join("")}</g>` +
+    `<g fill='${color}' fill-opacity='${lo.toFixed(3)}'>${rectsLo.join("")}</g>` +
+    `</svg>`
+  );
+}
 
 /**
  * Background layers for a texture drawn in `color` at `alpha`. `scale` shrinks or grows the
@@ -288,54 +316,71 @@ const svgUrl = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(sv
  */
 export function textureLayers(id: TextureId, color: string, alpha: number, scale = 1): TextureLayers {
   const c = rgba(color, alpha);
-  const px = (n: number) => `${Math.round(n * scale * 10) / 10}px`;
-  const one = (image: string, size: string, position = "0 0"): TextureLayers => ({ image, size, position });
+  const round1 = (n: number) => Math.round(n * 10) / 10;
+  const px = (n: number) => `${round1(n * scale)}px`;
+  const driftFor = (period: number) => {
+    if (period <= 0) return 0;
+    const steps = Math.max(1, Math.round(120 / period));
+    return round1(steps * period);
+  };
+  const one = (image: string, size: string, periodY: number, position = "0 0"): TextureLayers => ({
+    image,
+    size,
+    position,
+    driftY: driftFor(periodY),
+  });
   switch (id) {
-    case "dots":
-      return one(`radial-gradient(${c} 1px, transparent 1.3px)`, `${px(22)} ${px(22)}`);
-    case "grain": {
-      const a = Math.min(0.35, alpha * 1.4).toFixed(3);
-      const pts = [
-        [7, 11, 0.9], [29, 5, 0.7], [53, 17, 0.8], [71, 9, 0.6],
-        [17, 31, 0.8], [43, 27, 0.7], [64, 39, 0.9], [11, 53, 0.7],
-        [35, 49, 0.8], [57, 61, 0.6], [75, 55, 0.8], [23, 71, 0.9],
-        [47, 73, 0.7], [69, 77, 0.6],
-      ]
-        .map(([x, y, r]) => `<circle cx='${x}' cy='${y}' r='${r}'/>`)
-        .join("");
-      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><g fill='${color}' fill-opacity='${a}'>${pts}</g></svg>`;
-      return one(svgUrl(svg), `${px(80)} ${px(80)}`);
+    case "dots": {
+      const h = round1(22 * scale);
+      return one(`radial-gradient(${c} 1px, transparent 1.3px)`, `${h}px ${h}px`, h);
     }
-    case "hatching":
-      return one(`repeating-linear-gradient(-45deg, ${c} 0 1px, transparent 1px ${px(9)})`, "auto");
+    case "grain": {
+      const h = round1(80 * scale);
+      return one(svgUrl(deterministicGrainSvg(color, alpha)), `${h}px ${h}px`, h);
+    }
+    case "hatching": {
+      const pitch = round1(9 * scale);
+      return one(`repeating-linear-gradient(-45deg, ${c} 0 1px, transparent 1px ${pitch}px)`, "auto", pitch * Math.SQRT2);
+    }
     case "flow": {
+      const h = round1(24 * scale);
       const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='160' height='24' viewBox='0 0 160 24'><path d='M0 12 Q40 4 80 12 T160 12' fill='none' stroke='${color}' stroke-opacity='${alpha}' stroke-width='1'/></svg>`;
-      return one(svgUrl(svg), `${px(160)} ${px(24)}`);
+      return one(svgUrl(svg), `${px(160)} ${h}px`, h);
     }
     case "contour": {
+      const h = round1(72 * scale);
       const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='320' height='72' viewBox='0 0 320 72'><path d='M0 22 Q80 4 160 24 T320 20 M0 58 Q80 40 160 60 T320 56' fill='none' stroke='${color}' stroke-opacity='${alpha}' stroke-width='1'/></svg>`;
-      return one(svgUrl(svg), `${px(320)} ${px(72)}`);
+      return one(svgUrl(svg), `${px(320)} ${h}px`, h);
     }
     case "digits": {
+      const h = round1(36 * scale);
       const rows = ["3 7 1 0 9 4", "8 2 6 5 1 3", "0 9 4 7 2 8"];
       const text = rows
         .map((r, i) => `<text x='2' y='${10 + i * 12}' font-family='monospace' font-size='9' fill='${color}' fill-opacity='${alpha}'>${r}</text>`)
         .join("");
       const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='66' height='36'>${text}</svg>`;
-      return one(svgUrl(svg), `${px(66)} ${px(36)}`);
+      return one(svgUrl(svg), `${px(66)} ${h}px`, h);
     }
-    case "braille":
+    case "braille": {
+      const w = round1(14 * scale);
+      const h = round1(16 * scale);
       return {
         image: `radial-gradient(${c} 1px, transparent 1.4px), radial-gradient(${rgba(color, alpha * 0.65)} 1px, transparent 1.4px)`,
-        size: `${px(14)} ${px(16)}, ${px(14)} ${px(16)}`,
+        size: `${w}px ${h}px, ${w}px ${h}px`,
         position: `0 0, ${px(4)} ${px(8)}`,
+        driftY: driftFor(h),
       };
-    case "scanlines":
-      return one(`repeating-linear-gradient(0deg, ${c} 0 1px, transparent 1px ${px(4)})`, "auto");
-    case "halftone":
-      return one(`radial-gradient(${c} 1.1px, transparent 1.5px)`, `${px(14)} ${px(14)}`);
+    }
+    case "scanlines": {
+      const h = round1(4 * scale);
+      return one(`repeating-linear-gradient(0deg, ${c} 0 1px, transparent 1px ${h}px)`, "auto", h);
+    }
+    case "halftone": {
+      const h = round1(14 * scale);
+      return one(`radial-gradient(${c} 1.1px, transparent 1.5px)`, `${h}px ${h}px`, h);
+    }
     default:
-      return one("none", "auto");
+      return one("none", "auto", 0);
   }
 }
 
@@ -349,15 +394,23 @@ export function stripLook(stops: readonly string[], texture: TextureId, alpha = 
   const at = `${s[0]} 0%, ${s[1]} 25%, ${s[2]} 50%, ${s[3]} 75%, ${s[4]} 100%`;
   const lightest = [...s].sort((a, b) => toLch(b)[0] - toLch(a)[0])[0];
   const tex = textureLayers(texture, lightest, alpha, 0.62);
+  const darkFirst = toLch(s[0])[0] <= toLch(s[4])[0];
+  const fadeBg = darkFirst
+    ? `linear-gradient(180deg, transparent 15%, ${rgba(s[2], 0.45)} 50%, ${rgba(s[3], 0.85)} 75%, ${s[4]} 92%)`
+    : `linear-gradient(0deg, transparent 15%, ${rgba(s[2], 0.45)} 50%, ${rgba(s[1], 0.85)} 75%, ${s[0]} 92%)`;
   return {
     gradient: `linear-gradient(180deg, ${at})`,
     gradientH: `linear-gradient(90deg, ${at})`,
     gradientDiag: `linear-gradient(135deg, ${at})`,
+    fadeStyle: {
+      background: fadeBg,
+    },
     texStyle: {
       backgroundImage: tex.image,
       backgroundSize: tex.size,
       backgroundPosition: tex.position,
     },
+    driftY: tex.driftY,
     ink: toLch(s[2])[0] > 0.62 ? "#141414" : "#ffffff",
   };
 }

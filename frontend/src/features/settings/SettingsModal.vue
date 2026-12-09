@@ -291,7 +291,7 @@ async function copyJson() {
                   <ThemePackCaption v-if="shownPack" class="set-desc" :pack="shownPack" />
                 </div>
                 <ThemeStrips
-                  :can-create="!editing"
+                  :create-disabled="Boolean(editing)"
                   @shown="(p) => (shownPack = p)"
                   @create="openEditor('new')"
                   @edit="(id) => openEditor(id)"
@@ -852,13 +852,9 @@ async function copyJson() {
 .upd-token { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 4px; }
 .upd-token .input { flex: 1 1 220px; min-width: 0; }
 .upd-hint { flex-basis: 100%; margin: 0; font-size: 0.88em; line-height: 1.45; }
-.te-wrap { display: grid; grid-template-rows: 1fr; }
-.te-wrap > * { min-height: 0; }
-.te-open-enter-active,
-.te-open-leave-active {
-  transition: grid-template-rows 0.42s var(--spring), opacity 0.25s var(--ease), translate 0.35s var(--ease);
-  overflow: hidden;
-}
+.te-wrap { contain: layout style; transform-origin: top center; }
+.te-open-enter-active { transition: opacity 0.22s var(--ease), transform 0.34s var(--spring); }
+.te-open-leave-active { transition: opacity 0.16s var(--ease), transform 0.2s var(--ease); }
 .te-open-enter-from,
-.te-open-leave-to { grid-template-rows: 0fr; opacity: 0; translate: 0 -6px; }
+.te-open-leave-to { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.985); }
 </style>

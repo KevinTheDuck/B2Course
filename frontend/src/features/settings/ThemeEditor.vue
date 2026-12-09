@@ -25,13 +25,26 @@ const settings = useSettingsStore();
 const existing = props.editingId ? settings.state.customPacks.find((p) => p.id === props.editingId) : undefined;
 const isNew = !existing;
 
+const TEXTURE_SAMPLE_LAYERS = Object.fromEntries(
+  TEXTURES.map((t) => {
+    const tex = textureLayers(t.id, "#ffffff", 0.75, 0.55);
+    return [
+      t.id,
+      {
+        backgroundImage: tex.image,
+        backgroundSize: tex.size,
+        backgroundPosition: tex.position,
+      },
+    ];
+  })
+) as Record<TextureId, { backgroundImage: string; backgroundSize: string; backgroundPosition: string }>;
+
 const randomTexture = (): TextureId => TEXTURES[Math.floor(Math.random() * (TEXTURES.length - 1))].id;
 const draft = reactive<CustomPack>(
   existing
     ? { ...existing, stops: [...existing.stops] as CustomPack["stops"] }
     : { id: newCustomId(), name: "", stops: randomStops(), texture: randomTexture() }
 );
-settings.draftPack = draft;
 
 const meta = computed(() => customToMeta(draft));
 const look = computed(() => stripLook(draft.stops, draft.texture, 0.7));
@@ -50,15 +63,9 @@ function reverse() {
   draft.stops = [...draft.stops].reverse() as CustomPack["stops"];
 }
 
-function sample(id: TextureId) {
-  const tex = textureLayers(id, "#ffffff", 0.75, 0.55);
-  return {
-    background: `${tex.image === "none" ? "" : tex.image + ", "}${look.value.gradientDiag}`,
-    backgroundSize: `${tex.image === "none" ? "" : tex.size + ", "}100% 100%`,
-  };
-}
-
 let done = false;
+settings.draftPack = draft;
+
 function close() {
   done = true;
   settings.draftPack = null;
@@ -85,7 +92,14 @@ onUnmounted(() => {
   <section class="te" aria-label="Theme editor">
     <div class="te-preview">
       <div class="te-strip" :style="{ background: look.gradient }">
-        <span class="te-tex" :style="look.texStyle" aria-hidden="true" />
+        <span class="te-tex-clip" aria-hidden="true">
+          <span
+            class="te-tex"
+            :class="{ drifting: look.driftY > 0 }"
+            :style="[look.texStyle, look.driftY ? { '--drift-y': `${look.driftY}px`, top: `-${look.driftY}px` } : null]"
+          />
+          <span class="te-tex-fade" :style="look.fadeStyle" />
+        </span>
         <span class="te-num mono" :style="{ color: look.ink }">{{ meta.effect }}</span>
         <Transition name="te-name" mode="out-in">
           <span :key="draft.name || placeholder" class="te-name" :style="{ color: look.ink }">
@@ -153,7 +167,9 @@ onUnmounted(() => {
             :aria-checked="draft.texture === t.id ? 'true' : 'false'"
             @click="draft.texture = t.id"
           >
-            <span class="te-texture-sample" :style="sample(t.id)" aria-hidden="true" />
+            <span class="te-texture-sample" :style="{ backgroundImage: look.gradientDiag }" aria-hidden="true">
+              <span class="te-texture-sample-tex" :style="TEXTURE_SAMPLE_LAYERS[t.id]" />
+            </span>
             <span class="te-texture-label">{{ t.label }}</span>
           </button>
         </div>
@@ -196,7 +212,10 @@ onUnmounted(() => {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px var(--line);
   transition: background 0.4s var(--ease);
 }
+.te-tex-clip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .te-tex { position: absolute; inset: 0; }
+.te-tex.drifting { will-change: transform; animation: te-drift 18s linear infinite; }
+.te-tex-fade { position: absolute; inset: 0; pointer-events: none; }
 .te-num {
   position: absolute;
   top: 8px;
@@ -302,10 +321,18 @@ onUnmounted(() => {
 .te-texture:hover { transform: translateY(-2px); color: var(--fg); border-color: var(--line-2); }
 .te-texture.on { color: var(--fg); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .te-texture-sample {
+  position: relative;
+  overflow: hidden;
   display: block;
   height: 30px;
   border-radius: max(2px, calc(var(--r-sm) - 2px));
 }
+.te-texture-sample-tex {
+  position: absolute;
+  inset: -16px 0 0 0;
+  transition: transform 0.6s var(--ease);
+}
+.te-texture:hover .te-texture-sample-tex { transform: translate3d(0, 14px, 0); }
 .te-texture-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .te-actions { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
@@ -314,5 +341,9 @@ onUnmounted(() => {
 @keyframes te-flip {
   from { opacity: 0; transform: rotateY(80deg) scale(0.8); }
   to { opacity: 1; transform: none; }
+}
+@keyframes te-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, var(--drift-y, 0px), 0); }
 }
 </style>

@@ -390,6 +390,7 @@
   inset: 0;
   z-index: 90;
   background: var(--scrim);
+  backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1363,7 +1364,8 @@
   border-radius: var(--r-pill);
   font-size: 0.74em;
   color: #0d0d0d;
-  background: rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: blur(6px);
 }
 
 @media (max-width: 860px) {

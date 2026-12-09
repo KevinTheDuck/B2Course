@@ -77,6 +77,7 @@ const innerStyle = computed(() => {
   flex-direction: column;
   min-width: 0;
   min-height: 0;
+  contain: layout style;
 }
 .slide-inner > :deep(*) { flex: 1 1 auto; min-height: 0; }
 [data-side='left'] > .slide-inner { top: 0; bottom: 0; left: 0; }

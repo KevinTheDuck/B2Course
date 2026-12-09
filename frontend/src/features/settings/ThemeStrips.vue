@@ -10,9 +10,10 @@ import { stripLook, textureOf, toLch } from "@/features/settings/customTheme";
  * to show its color stops, number and texture; the others stay narrow. The last strip creates a
  * custom theme.
  */
-const props = withDefaults(defineProps<{ height?: number; canCreate?: boolean }>(), {
+const props = withDefaults(defineProps<{ height?: number; canCreate?: boolean; createDisabled?: boolean }>(), {
   height: 188,
   canCreate: true,
+  createDisabled: false,
 });
 const emit = defineEmits<{
   (e: "picked", id: ThemePackId): void;
@@ -41,8 +42,11 @@ function strip(pack: ThemePackMeta) {
 const view = computed(() => packs.value.map((pack, i) => ({ pack, i, s: strip(pack) })));
 
 function pick(id: ThemePackId, ev?: MouseEvent) {
-  if (id !== settings.state.themePack) settings.setThemePackWithTransition(id, ev);
-  emit("picked", id);
+  if (id !== settings.state.themePack) {
+    settings.setThemePackWithTransition(id, ev, () => emit("picked", id));
+  } else {
+    emit("picked", id);
+  }
 }
 
 function onKey(ev: KeyboardEvent, idx: number) {
@@ -91,7 +95,14 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
       @click="(ev) => pick(pack.id, ev)"
       @keydown="(ev) => onKey(ev, i)"
     >
-      <span class="ts-tex" :style="s.texStyle" aria-hidden="true" />
+      <span class="ts-tex-clip" aria-hidden="true">
+        <span
+          class="ts-tex"
+          :class="{ drifting: s.driftY > 0 }"
+          :style="[s.texStyle, s.driftY ? { '--drift-y': `${s.driftY}px`, top: `-${s.driftY}px` } : null]"
+        />
+        <span class="ts-tex-fade" :style="s.fadeStyle" />
+      </span>
 
       <span class="ts-stops" aria-hidden="true">
         <span v-for="(hex, k) in pack.stops" :key="k" class="ts-stop" :style="{ background: hex, '--k': k }">
@@ -126,6 +137,7 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
       type="button"
       class="ts-new"
       :style="{ '--i': view.length }"
+      :disabled="createDisabled"
       aria-label="Create a theme"
       title="Create a theme"
       @click="emit('create')"
@@ -148,30 +160,45 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   position: relative;
   flex: 1 1 0;
   min-width: 24px;
-  overflow: hidden;
-  contain: layout paint;
+  overflow: clip;
+  contain: layout style paint;
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px var(--line);
   cursor: pointer;
   outline: none;
-  transition: flex-grow 0.26s var(--ease), transform 0.2s var(--ease);
-  animation: ts-in 0.24s var(--ease) backwards;
-  animation-delay: calc(var(--i) * 18ms);
+  transition: flex-grow 0.55s var(--spring), box-shadow 0.25s var(--ease), transform 0.3s var(--spring);
+  animation: ts-in 0.42s var(--ease) backwards;
+  animation-delay: calc(var(--i) * 32ms);
 }
 .ts-strip.open { flex-grow: 5.5; }
 .ts-strip:active { transform: scale(0.985); }
 .ts-strip.on { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 0 2px var(--accent); }
 .ts-strip:focus-visible { box-shadow: 0 0 0 2px var(--info); }
 
-/* The texture becomes more pronounced while its strip is open. */
+/* The texture drifts slowly while its strip is open via GPU-composited translate3d, faded into the light end by a static gradient veil. */
+.ts-tex-clip {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 .ts-tex {
   position: absolute;
   inset: 0;
-  opacity: 0.36;
-  transition: opacity 0.22s var(--ease);
+  opacity: 0.5;
+  transition: opacity 0.4s var(--ease);
+}
+.ts-tex-fade {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 .ts-strip.open .ts-tex {
-  opacity: 0.65;
+  opacity: 0.9;
+}
+.ts-strip.open .ts-tex.drifting {
+  will-change: transform;
+  animation: ts-drift 16s linear infinite;
 }
 
 /* Color stops: a column of solid blocks that slides in from the left when the strip opens. */
@@ -230,21 +257,21 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   text-overflow: ellipsis;
 }
 
-/* The name runs up the strip like a book spine, and slides aside when the stops open. */
+/* The name runs up the strip like a book spine, and scales smoothly with GPU transform instead of font-size reflow. */
 .ts-name {
   position: absolute;
-  left: 5px;
+  left: 50%;
   bottom: 12px;
   writing-mode: vertical-rl;
-  transform-origin: center center;
-  transform: scale(0.65) rotate(180deg);
-  font-size: 20px;
+  transform-origin: center bottom;
+  transform: translate3d(-50%, 0, 0) scale(0.62) rotate(180deg);
+  font-size: 21px;
   font-weight: 500;
   white-space: nowrap;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.18);
-  transition: transform 0.26s var(--ease);
+  transition: left 0.5s var(--spring), transform 0.5s var(--spring);
 }
-.ts-strip.open .ts-name { transform: translateX(58px) scale(1) rotate(180deg); }
+.ts-strip.open .ts-name { left: 64px; transform: translate3d(0, 0, 0) scale(1) rotate(180deg); }
 
 .ts-edit {
   position: absolute;
@@ -279,10 +306,11 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   color: var(--fg-3);
   font: inherit;
   cursor: pointer;
-  transition: color 0.2s, border-color 0.2s, background-color 0.2s;
-  animation: ts-in 0.24s var(--ease) backwards;
-  animation-delay: calc(var(--i) * 18ms);
+  transition: flex-basis 0.45s var(--spring), color 0.2s, border-color 0.2s, background-color 0.2s;
+  animation: ts-in 0.42s var(--ease) backwards;
+  animation-delay: calc(var(--i) * 32ms);
 }
+.ts-new:disabled { opacity: 0.45; cursor: default; pointer-events: none; }
 .ts-new:hover,
 .ts-new:focus-visible { flex-basis: 44px; color: var(--fg); border-color: var(--fg-3); background: var(--hover); outline: none; }
 .ts-new svg { transition: transform 0.4s var(--spring); }
@@ -295,7 +323,11 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 }
 
 @keyframes ts-in {
-  from { opacity: 0; transform: translateY(6px); }
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scaleY(0.92); }
   to { opacity: 1; transform: none; }
+}
+@keyframes ts-drift {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, var(--drift-y, 0px), 0); }
 }
 </style>
