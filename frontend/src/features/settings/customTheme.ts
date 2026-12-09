@@ -294,9 +294,17 @@ export function textureLayers(id: TextureId, color: string, alpha: number, scale
     case "dots":
       return one(`radial-gradient(${c} 1px, transparent 1.3px)`, `${px(22)} ${px(22)}`);
     case "grain": {
-      const [r, g, b] = hexToRgb(color);
-      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='g'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 ${r.toFixed(3)} 0 0 0 0 ${g.toFixed(3)} 0 0 0 0 ${b.toFixed(3)} 0 0 0 ${(alpha * 2.4).toFixed(3)} 0'/></filter><rect width='100%' height='100%' filter='url(#g)'/></svg>`;
-      return one(svgUrl(svg), `${px(140)} ${px(140)}`);
+      const a = Math.min(0.35, alpha * 1.4).toFixed(3);
+      const pts = [
+        [7, 11, 0.9], [29, 5, 0.7], [53, 17, 0.8], [71, 9, 0.6],
+        [17, 31, 0.8], [43, 27, 0.7], [64, 39, 0.9], [11, 53, 0.7],
+        [35, 49, 0.8], [57, 61, 0.6], [75, 55, 0.8], [23, 71, 0.9],
+        [47, 73, 0.7], [69, 77, 0.6],
+      ]
+        .map(([x, y, r]) => `<circle cx='${x}' cy='${y}' r='${r}'/>`)
+        .join("");
+      const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='80' height='80'><g fill='${color}' fill-opacity='${a}'>${pts}</g></svg>`;
+      return one(svgUrl(svg), `${px(80)} ${px(80)}`);
     }
     case "hatching":
       return one(`repeating-linear-gradient(-45deg, ${c} 0 1px, transparent 1px ${px(9)})`, "auto");

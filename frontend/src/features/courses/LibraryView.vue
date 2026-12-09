@@ -387,15 +387,15 @@ onUnmounted(() => {
         <div class="cover" aria-hidden="true">
           <span
             class="b b1"
-            :style="{ width: '170px', height: '170px', left: '-30px', top: '20px', background: coverColors(c.id)[0], opacity: 0.75 }"
+            :style="{ width: '210px', height: '210px', left: '-50px', top: '0px', background: `radial-gradient(circle, ${coverColors(c.id)[0]} 0%, transparent 70%)`, opacity: 0.78 }"
           />
           <span
             class="b b2"
-            :style="{ width: '150px', height: '150px', right: '-40px', top: '90px', background: coverColors(c.id)[1], opacity: 0.6 }"
+            :style="{ width: '190px', height: '190px', right: '-60px', top: '70px', background: `radial-gradient(circle, ${coverColors(c.id)[1]} 0%, transparent 70%)`, opacity: 0.65 }"
           />
           <span
             class="b"
-            :style="{ width: '90px', height: '90px', left: '60px', bottom: '-20px', background: coverColors(c.id)[2], opacity: 0.45 }"
+            :style="{ width: '130px', height: '130px', left: '40px', bottom: '-40px', background: `radial-gradient(circle, ${coverColors(c.id)[2]} 0%, transparent 70%)`, opacity: 0.5 }"
           />
           <span v-if="pct(byCourse.get(c.id)) === 100" class="cover-badge">
             <AppIcon name="check" :size="12" /> Done

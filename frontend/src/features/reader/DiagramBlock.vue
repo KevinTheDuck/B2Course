@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import mermaid from "mermaid";
 import type { DiagramBlock as DiagramBlockData } from "@b2course/api-client";
+
+let mermaidPromise: Promise<typeof import("mermaid")["default"]> | null = null;
+function loadMermaid() {
+  if (!mermaidPromise) {
+    mermaidPromise = import("mermaid").then((m) => m.default);
+  }
+  return mermaidPromise;
+}
 import { useSettingsStore } from "@/features/settings/store";
 import type { ThemePackMeta } from "@/features/settings/themePacks";
 import AppIcon from "@/shared/components/AppIcon.vue";
@@ -204,6 +211,7 @@ async function renderMermaid() {
   if (props.diagram.diagram_type !== "mermaid") return;
   try {
     renderError.value = "";
+    const mermaid = await loadMermaid();
     mermaid.initialize(buildMermaidConfig(settings.resolvedTheme === "dark", settings.activeThemePack));
     const uniqueId = `b2c_mmd_${props.idHint.replace(/[^a-zA-Z0-9_-]/g, "_")}_${Math.random()
       .toString(36)

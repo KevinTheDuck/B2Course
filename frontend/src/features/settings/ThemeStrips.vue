@@ -162,7 +162,7 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 .ts-strip.on { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 0 0 2px var(--accent); }
 .ts-strip:focus-visible { box-shadow: 0 0 0 2px var(--info); }
 
-/* The texture drifts slowly while its strip is open. */
+/* The texture becomes more pronounced while its strip is open. */
 .ts-tex {
   position: absolute;
   inset: 0;
@@ -171,7 +171,6 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 }
 .ts-strip.open .ts-tex {
   opacity: 0.9;
-  animation: ts-drift 16s linear infinite;
 }
 
 /* Color stops: a column of solid blocks that slides in from the left when the strip opens. */
@@ -296,8 +295,5 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 @keyframes ts-in {
   from { clip-path: inset(100% 0 0 0); transform: translateY(8px); }
   to { clip-path: inset(0 0 0 0); transform: none; }
-}
-@keyframes ts-drift {
-  to { background-position-y: 120px; }
 }
 </style>
