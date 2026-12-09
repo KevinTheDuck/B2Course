@@ -1,8 +1,9 @@
 import { defineStore } from "pinia";
-import { computed, reactive, ref, watch } from "vue";
+import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useToastStore } from "@/shared/toast";
 import { isBuiltinPack, THEME_PACKS, type ThemePackId, type ThemePackMeta } from "./themePacks";
 import { customPackCss, customToMeta, isCustomPack, MAX_CUSTOM_PACKS, type CustomPack } from "./customTheme";
+import { runCircleThemeTransition } from "./themeTransition";
 
 export type ThemeMode = "dark" | "light" | "system";
 export type AccentName = "mono" | "sky" | "lemon" | "rose" | "mint";
@@ -100,16 +101,6 @@ function loadSavedSettings(): B2CourseSettings {
   }
 }
 
-/**
- * WebKitGTK on Linux (inside Tauri) allocates a full-screen accelerated compositing snapshot for
- * `document.startViewTransition()`, which stutters badly on theme changes and triggers a SIGSEGV in
- * WebKitGTK 2.48-2.52 if DMABUF is disabled. Skip view transitions there while keeping them in
- * browsers and macOS/Windows desktop builds.
- */
-export function shouldUseViewTransition(isTauri: boolean, userAgent: string): boolean {
-  return !(isTauri && /Linux/i.test(userAgent));
-}
-
 export const useSettingsStore = defineStore("settings", () => {
   const toast = useToastStore();
   const state = reactive<B2CourseSettings>(loadSavedSettings());
@@ -162,16 +153,46 @@ export const useSettingsStore = defineStore("settings", () => {
     if (state.themePack === id) state.themePack = "default";
   }
 
-  // Custom packs are plain CSS like the built-in ones, generated into one style element.
+  // Custom packs are plain CSS like the built-in ones, split into saved vs live draft styles
+  // so dragging colors in the editor only rewrites the active draft rule at most once per frame.
   if (typeof document !== "undefined") {
-    const styleEl = document.createElement("style");
-    styleEl.id = "b2course-custom-packs";
-    document.head.appendChild(styleEl);
+    const savedStyleEl = document.createElement("style");
+    savedStyleEl.id = "b2course-custom-packs";
+    document.head.appendChild(savedStyleEl);
     watch(
-      [() => state.customPacks, draftPack],
+      () => state.customPacks,
       () => {
-        const packs = [...state.customPacks, ...(draftPack.value ? [draftPack.value] : [])];
-        styleEl.textContent = packs.map(customPackCss).join("\n");
+        savedStyleEl.textContent = state.customPacks.map(customPackCss).join("\n");
+      },
+      { deep: true, immediate: true }
+    );
+
+    const draftStyleEl = document.createElement("style");
+    draftStyleEl.id = "b2course-draft-pack";
+    document.head.appendChild(draftStyleEl);
+    let draftFrame = 0;
+    let hadDraft = false;
+    const syncDraftCss = () => {
+      draftFrame = 0;
+      draftStyleEl.textContent = draftPack.value ? customPackCss(draftPack.value) : "";
+    };
+    watch(
+      draftPack,
+      (draft) => {
+        const hasDraft = Boolean(draft);
+        // Apply mount/unmount transitions synchronously so the opening frame never recalculates styles twice.
+        if (hasDraft !== hadDraft || typeof requestAnimationFrame !== "function") {
+          hadDraft = hasDraft;
+          if (draftFrame && typeof cancelAnimationFrame === "function") {
+            cancelAnimationFrame(draftFrame);
+            draftFrame = 0;
+          }
+          syncDraftCss();
+          return;
+        }
+        if (hasDraft && !draftFrame) {
+          draftFrame = requestAnimationFrame(syncDraftCss);
+        }
       },
       { deep: true, immediate: true }
     );
@@ -263,35 +284,13 @@ export const useSettingsStore = defineStore("settings", () => {
     toast.show("Settings reset to defaults", "info");
   }
 
-  function runWithCircleTransition(applyChange: () => void, ev?: MouseEvent) {
-    const doc = document as Document & {
-      startViewTransition?: (cb: () => void) => { ready: Promise<void> };
-    };
-    const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
-    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
-    if (!ev || !doc.startViewTransition || state.motion === "reduced" || !shouldUseViewTransition(isTauri, ua)) {
-      applyChange();
-      return;
-    }
-    const x = ev.clientX || window.innerWidth / 2;
-    const y = ev.clientY || window.innerHeight / 2;
-    const r = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y)
-    );
-    const transition = doc.startViewTransition(applyChange);
-    transition.ready
-      .then(() => {
-        document.documentElement.animate(
-          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${r}px at ${x}px ${y}px)`] },
-          {
-            duration: 500,
-            easing: "cubic-bezier(.22,1,.36,1)",
-            pseudoElement: "::view-transition-new(root)",
-          }
-        );
-      })
-      .catch(() => {});
+  function runWithCircleTransition(applyChange: () => void, ev?: MouseEvent, onBeforeCommit?: () => void) {
+    runCircleThemeTransition(applyChange, {
+      ev,
+      reducedMotion: state.motion === "reduced",
+      onBeforeCommit,
+      afterUpdate: () => nextTick(),
+    });
   }
 
   function toggleThemeWithTransition(ev?: MouseEvent) {
@@ -301,10 +300,14 @@ export const useSettingsStore = defineStore("settings", () => {
     }, ev);
   }
 
-  function setThemePackWithTransition(id: ThemePackId, ev?: MouseEvent) {
-    runWithCircleTransition(() => {
-      state.themePack = id;
-    }, ev);
+  function setThemePackWithTransition(id: ThemePackId, ev?: MouseEvent, onBeforeCommit?: () => void) {
+    runWithCircleTransition(
+      () => {
+        state.themePack = id;
+      },
+      ev,
+      onBeforeCommit
+    );
   }
 
   function toConfigJson() {

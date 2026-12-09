@@ -1,13 +1,23 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from "vue";
+import { onMounted, onUnmounted, ref, watch } from "vue";
 import { useSettingsStore } from "@/features/settings/store";
 import ThemeStrips from "@/features/settings/ThemeStrips.vue";
 import { useVimStore } from "@/features/vim/store";
 
 const settings = useSettingsStore();
 const open = ref(false);
+const pickClosing = ref(false);
 const rootEl = ref<HTMLElement | null>(null);
 const vim = useVimStore();
+
+watch(open, (isOpen) => {
+  if (isOpen) pickClosing.value = false;
+});
+
+function closeFromPick() {
+  pickClosing.value = true;
+  open.value = false;
+}
 
 /** The editor lives in Settings; the menu opens it there. */
 function openEditor(what: string) {
@@ -73,7 +83,7 @@ onUnmounted(() => {
       </svg>
     </button>
 
-    <Transition name="tp-pop">
+    <Transition name="tp-pop" :css="!pickClosing">
       <div v-if="open" class="tp-menu" role="dialog" aria-label="Theme packs">
         <div class="tp-menu-head">
           <span>Theme pack</span>
@@ -81,7 +91,7 @@ onUnmounted(() => {
         </div>
         <ThemeStrips
           :height="172"
-          @picked="open = false"
+          @picked="closeFromPick"
           @create="openEditor('new')"
           @edit="(id) => openEditor(id)"
         />

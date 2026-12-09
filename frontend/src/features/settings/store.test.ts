@@ -1,16 +1,20 @@
 import { describe, expect, it } from "bun:test";
-import { shouldUseViewTransition } from "./store";
+import { canUseNativeViewTransition } from "./themeTransition";
 
 describe("settings view-transition guard", () => {
-  it("disables startViewTransition only in Tauri on Linux WebKitGTK", () => {
-    expect(
-      shouldUseViewTransition(true, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/605.1.15 (KHTML, like Gecko)")
-    ).toBe(false);
-    expect(
-      shouldUseViewTransition(false, "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36")
-    ).toBe(true);
-    expect(
-      shouldUseViewTransition(true, "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15")
-    ).toBe(true);
+  it("enables native startViewTransition across browsers and GPU-accelerated desktop runtimes", () => {
+    const docWithVt = { startViewTransition: (() => {}) as unknown as Document["startViewTransition"] };
+    expect(canUseNativeViewTransition(docWithVt, null)).toBe(true);
+    expect(canUseNativeViewTransition(docWithVt, { platform: "linux", softwareWebKit: false })).toBe(true);
+    expect(canUseNativeViewTransition(docWithVt, { platform: "macos", softwareWebKit: false })).toBe(true);
+    expect(canUseNativeViewTransition(docWithVt, { platform: "windows", softwareWebKit: false })).toBe(true);
+  });
+
+  it("uses software-safe fallback only when startViewTransition is missing or WebKitGTK is software-forced", () => {
+    const docWithVt = { startViewTransition: (() => {}) as unknown as Document["startViewTransition"] };
+    const docWithoutVt = {} as Document;
+    expect(canUseNativeViewTransition(docWithVt, { platform: "linux", softwareWebKit: true })).toBe(false);
+    expect(canUseNativeViewTransition(docWithoutVt, null)).toBe(false);
+    expect(canUseNativeViewTransition(undefined, null)).toBe(false);
   });
 });
