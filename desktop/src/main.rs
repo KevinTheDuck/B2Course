@@ -12,7 +12,10 @@ use std::{
     net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
-    sync::Mutex,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Mutex,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -69,12 +72,10 @@ struct Paths {
     log: PathBuf,
 }
 
+static INJECTED_NV_WEBKIT_ENV: AtomicBool = AtomicBool::new(false);
+
 fn main() {
-    // Keep WebKitGTK's DMABUF renderer enabled on Linux: forcing
-    // WEBKIT_DISABLE_DMABUF_RENDERER=1 on WebKitGTK 2.48-2.52 disables hardware acceleration and
-    // causes a SIGSEGV in AcceleratedBackingStore::update when entering compositing (e.g.
-    // startViewTransition). Users on older NVIDIA drivers who need a fallback can set
-    // WEBKIT_DMABUF_RENDERER_FORCE_SHM=1.
+    configure_linux_webkit_env();
     tauri::Builder::default()
         // Must be first: a second launch focuses the running window instead of starting a
         // second backend on the same data folder.
@@ -357,7 +358,52 @@ where
 }
 
 fn sanitized_env() -> Vec<(String, String)> {
-    sanitize_appimage_env_iter(std::env::vars())
+    let mut env = sanitize_appimage_env_iter(std::env::vars());
+    if INJECTED_NV_WEBKIT_ENV.load(Ordering::Relaxed) {
+        env.retain(|(k, _)| {
+            k != "WEBKIT_FORCE_DMABUF_RENDERER" && k != "__NV_DISABLE_EXPLICIT_SYNC"
+        });
+    }
+    env
+}
+
+fn should_enable_nvidia_wayland_dmabuf(
+    has_user_override: bool,
+    in_appimage: bool,
+    has_wayland: bool,
+    has_nvidia: bool,
+) -> bool {
+    !has_user_override && in_appimage && has_wayland && has_nvidia
+}
+
+fn configure_linux_webkit_env() {
+    #[cfg(target_os = "linux")]
+    {
+        let has_override = [
+            "WEBKIT_FORCE_DMABUF_RENDERER",
+            "WEBKIT_DISABLE_DMABUF_RENDERER",
+            "WEBKIT_DMABUF_RENDERER_FORCE_SHM",
+            "__NV_DISABLE_EXPLICIT_SYNC",
+        ]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some());
+        let in_appimage = std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty())
+            || std::env::var_os("APPDIR").is_some_and(|v| !v.is_empty());
+        let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let has_nvidia = Path::new("/sys/module/nvidia").exists()
+            || matches!(std::env::var("__GLX_VENDOR_LIBRARY_NAME").ok().as_deref(), Some("nvidia"))
+            || matches!(std::env::var("LIBVA_DRIVER_NAME").ok().as_deref(), Some("nvidia"));
+        if should_enable_nvidia_wayland_dmabuf(has_override, in_appimage, has_wayland, has_nvidia) {
+            // Ubuntu 22.04's bundled WebKitGTK 2.50 + GTK 3.24.33 auto-disables hardware
+            // acceleration (Policy: never, ~19 FPS CPU rendering + SIGSEGV on startViewTransition)
+            // on NVIDIA Wayland because GTK 3.24.33 hits Wayland protocol error 71 with NVIDIA
+            // explicit sync. Disabling explicit sync for this process and forcing DMABUF restores
+            // zero-copy GPU compositing (~57-60 FPS) without protocol errors.
+            std::env::set_var("__NV_DISABLE_EXPLICIT_SYNC", "1");
+            std::env::set_var("WEBKIT_FORCE_DMABUF_RENDERER", "1");
+            INJECTED_NV_WEBKIT_ENV.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 const TILING_WMS: &[&str] = &[
@@ -762,6 +808,15 @@ mod tests {
         let map: HashMap<String, String> = sanitize_appimage_env_iter(input).into_iter().collect();
         assert_eq!(map.get("PATH").map(String::as_str), Some("/usr/bin:/bin"));
         assert_eq!(map.get("PYTHONHOME").map(String::as_str), Some("/opt/py"));
+    }
+
+    #[test]
+    fn nvidia_wayland_appimage_enables_dmabuf_without_explicit_sync() {
+        assert!(should_enable_nvidia_wayland_dmabuf(false, true, true, true));
+        assert!(!should_enable_nvidia_wayland_dmabuf(true, true, true, true));
+        assert!(!should_enable_nvidia_wayland_dmabuf(false, false, true, true));
+        assert!(!should_enable_nvidia_wayland_dmabuf(false, true, false, true));
+        assert!(!should_enable_nvidia_wayland_dmabuf(false, true, true, false));
     }
 
     #[test]
