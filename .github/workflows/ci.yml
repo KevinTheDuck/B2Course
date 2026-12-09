@@ -226,17 +226,23 @@ jobs:
       - name: Smoke test AppImage environment
         if: matrix.target == 'linux-x86_64'
         run: |
-          appimg="$(ls desktop/target/${{ matrix.triple }}/release/bundle/appimage/*.AppImage | head -n 1)"
-          test -n "$appimg"
+          appimg_rel="$(ls desktop/target/${{ matrix.triple }}/release/bundle/appimage/*.AppImage | head -n 1)"
+          test -n "$appimg_rel"
+          appimg="$(realpath "$appimg_rel")"
           work="$(mktemp -d)"
           trap 'rc=$?; kill "${srv_pid:-}" 2>/dev/null || true; if [ "$rc" -ne 0 ] && [ -f "$work/srv.log" ]; then cat "$work/srv.log"; fi; rm -rf "$work"' EXIT
           chmod +x "$appimg"
           (cd "$work" && "$appimg" --appimage-extract >/dev/null)
           appdir="$work/squashfs-root"
-          plugins_dir="$(dirname "$(find "$appdir/usr" -name 'cpp-runner' -type d | head -n 1)")"
-          frontend_dir="$(dirname "$(find "$appdir/usr" -path '*/frontend/dist/index.html' -type f | head -n 1)")"
+          cpp_runner_dir="$(find "$appdir/usr" -name 'cpp-runner' -type d | head -n 1)"
+          index_html="$(find "$appdir/usr" -path '*/frontend/dist/index.html' -type f | head -n 1)"
+          test -n "$cpp_runner_dir"
+          test -n "$index_html"
+          plugins_dir="$(dirname "$cpp_runner_dir")"
+          frontend_dir="$(dirname "$index_html")"
           test -d "$plugins_dir"
           test -d "$frontend_dir"
+          test -x "$appdir/usr/bin/b2course"
           export XDG_DATA_HOME="$work/data"
           py_bin="$(command -v python3)"
           test -n "$py_bin"
@@ -277,7 +283,7 @@ jobs:
           printf '{"id":"smoke-git","title":"Smoke Git","version":"0.1.0","chapters":[]}\n' >"$work/sample.repo/course.json"
           git -C "$work/sample.repo" init -q
           git -C "$work/sample.repo" add course.json
-          git -C "$work/sample.repo" -c user.email=smoke@test -c user.name=Smoke commit -q -m init
+          git -C "$work/sample.repo" -c user.email=smoke@test -c user.name=Smoke -c commit.gpgsign=false commit -q -m init
           git_out="$(curl -fsS -X POST -H 'Content-Type: application/json' \
             --data "{\"repo_url\":\"$work/sample.repo\",\"access_token\":\"dummy\"}" \
             http://127.0.0.1:47499/api/v1/courses/import/git)"
