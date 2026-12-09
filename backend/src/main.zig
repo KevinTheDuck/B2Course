@@ -38,7 +38,7 @@ const updates_handler = @import("features/updates/handler.zig");
 const updates_app = @import("features/updates/app.zig");
 
 /// This build's version; raised by each release commit.
-pub const app_version = "0.3.5";
+pub const app_version = "0.3.6";
 
 const ServerContext = struct {
     gpa: Allocator,

@@ -1,6 +1,6 @@
 [package]
 name = "b2course-desktop"
-version = "0.3.5"
+version = "0.3.6"
 description = "B2Course desktop shell: runs the b2course backend and shows it in a native window"
 edition = "2021"
 publish = false
