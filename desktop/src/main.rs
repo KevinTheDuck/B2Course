@@ -70,7 +70,11 @@ struct Paths {
 }
 
 fn main() {
-    configure_linux_webkit_env();
+    // Keep WebKitGTK's DMABUF renderer enabled on Linux: forcing
+    // WEBKIT_DISABLE_DMABUF_RENDERER=1 on WebKitGTK 2.48-2.52 disables hardware acceleration and
+    // causes a SIGSEGV in AcceleratedBackingStore::update when entering compositing (e.g.
+    // startViewTransition). Users on older NVIDIA drivers who need a fallback can set
+    // WEBKIT_DMABUF_RENDERER_FORCE_SHM=1.
     tauri::Builder::default()
         // Must be first: a second launch focuses the running window instead of starting a
         // second backend on the same data folder.
@@ -354,33 +358,6 @@ where
 
 fn sanitized_env() -> Vec<(String, String)> {
     sanitize_appimage_env_iter(std::env::vars())
-}
-
-fn should_disable_dmabuf_renderer(
-    has_user_override: bool,
-    in_appimage: bool,
-    has_wayland: bool,
-    has_nvidia: bool,
-) -> bool {
-    !has_user_override && in_appimage && has_wayland && has_nvidia
-}
-
-fn configure_linux_webkit_env() {
-    #[cfg(target_os = "linux")]
-    {
-        let has_override = std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some();
-        let in_appimage = std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty())
-            || std::env::var_os("APPDIR").is_some_and(|v| !v.is_empty());
-        let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
-        let has_nvidia = Path::new("/sys/module/nvidia").exists()
-            || matches!(std::env::var("__GLX_VENDOR_LIBRARY_NAME").ok().as_deref(), Some("nvidia"))
-            || matches!(std::env::var("LIBVA_DRIVER_NAME").ok().as_deref(), Some("nvidia"));
-        if should_disable_dmabuf_renderer(has_override, in_appimage, has_wayland, has_nvidia) {
-            // AppImage bundles Ubuntu 22.04 WebKitGTK + libwayland + libepoxy against newer host
-            // NVIDIA/Mesa GBM/DMABUF stacks; avoid broken cross-ABI DMABUF compositing.
-            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
-        }
-    }
 }
 
 const TILING_WMS: &[&str] = &[
@@ -785,15 +762,6 @@ mod tests {
         let map: HashMap<String, String> = sanitize_appimage_env_iter(input).into_iter().collect();
         assert_eq!(map.get("PATH").map(String::as_str), Some("/usr/bin:/bin"));
         assert_eq!(map.get("PYTHONHOME").map(String::as_str), Some("/opt/py"));
-    }
-
-    #[test]
-    fn dmabuf_renderer_disabled_only_for_nvidia_wayland_appimage() {
-        assert!(should_disable_dmabuf_renderer(false, true, true, true));
-        assert!(!should_disable_dmabuf_renderer(true, true, true, true));
-        assert!(!should_disable_dmabuf_renderer(false, false, true, true));
-        assert!(!should_disable_dmabuf_renderer(false, true, false, true));
-        assert!(!should_disable_dmabuf_renderer(false, true, true, false));
     }
 
     #[test]
