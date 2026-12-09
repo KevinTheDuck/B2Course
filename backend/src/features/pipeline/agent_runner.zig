@@ -507,7 +507,7 @@ fn workerMain(ctx: *WorkerCtx) void {
     mgr.mutex.unlock(io);
 
     // Prepare MCP config file for claude CLI
-    const exe_path = std.process.executablePathAlloc(io, gpa) catch gpa.dupe(u8, "b2course") catch return;
+    const exe_path: [:0]u8 = std.process.executablePathAlloc(io, gpa) catch gpa.dupeSentinel(u8, "b2course", 0) catch return;
     defer gpa.free(exe_path);
 
     const mcp_cfg_path = std.fs.path.join(gpa, &.{ mgr.cfg.data_dir, "pipeline-mcp.json" }) catch return;

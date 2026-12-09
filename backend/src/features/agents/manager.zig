@@ -622,7 +622,7 @@ pub const Manager = struct {
 
         // Linux reports "<path> (deleted)" after the binary is replaced by an update/rebuild; the new
         // binary lives at the same path, so strip the suffix.
-        const exe_raw = std.process.executablePathAlloc(self.io, a) catch try a.dupe(u8, "b2course");
+        const exe_raw: [:0]u8 = std.process.executablePathAlloc(self.io, a) catch try a.dupeSentinel(u8, "b2course", 0);
         const exe = if (std.mem.endsWith(u8, exe_raw, " (deleted)")) exe_raw[0 .. exe_raw.len - " (deleted)".len] else exe_raw;
         var new_id_buf: [36]u8 = undefined;
         newUuid(self.io, &new_id_buf);

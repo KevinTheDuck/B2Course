@@ -595,7 +595,7 @@ fn routeRequest(ctx: *ServerContext, req: *std.http.Server.Request) !void {
         return;
     }
     if (req.head.method == .GET and std.mem.eql(u8, path, "/api/v1/config")) {
-        const exe_raw = std.process.executablePathAlloc(io, gpa) catch try gpa.dupe(u8, "b2course");
+        const exe_raw: [:0]u8 = std.process.executablePathAlloc(io, gpa) catch try gpa.dupeSentinel(u8, "b2course", 0);
         defer gpa.free(exe_raw);
         const exe = if (std.mem.endsWith(u8, exe_raw, " (deleted)"))
             exe_raw[0 .. exe_raw.len - " (deleted)".len]

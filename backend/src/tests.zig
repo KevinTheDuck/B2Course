@@ -434,3 +434,11 @@ test "writeSnapshotEvent produces valid escaped JSON for Windows-style paths" {
     defer parsed.deinit();
     try std.testing.expectEqualStrings(win_path, parsed.value.object.get("disk_path").?.string);
 }
+
+test "executablePathAlloc with dupeSentinel fallback frees sentinel length cleanly" {
+    const gpa = std.testing.allocator;
+    const io = std.testing.io;
+    const exe_raw: [:0]u8 = std.process.executablePathAlloc(io, gpa) catch try gpa.dupeSentinel(u8, "b2course", 0);
+    defer gpa.free(exe_raw);
+    try std.testing.expect(exe_raw.len > 0);
+}
