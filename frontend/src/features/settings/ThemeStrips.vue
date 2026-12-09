@@ -149,13 +149,14 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   flex: 1 1 0;
   min-width: 24px;
   overflow: hidden;
+  contain: layout paint;
   border-radius: var(--r-md);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px var(--line);
   cursor: pointer;
   outline: none;
-  transition: flex-grow 0.55s var(--spring), box-shadow 0.25s var(--ease), transform 0.3s var(--spring);
-  animation: ts-in 0.6s var(--ease) backwards;
-  animation-delay: calc(var(--i) * 45ms);
+  transition: flex-grow 0.26s var(--ease), transform 0.2s var(--ease);
+  animation: ts-in 0.24s var(--ease) backwards;
+  animation-delay: calc(var(--i) * 18ms);
 }
 .ts-strip.open { flex-grow: 5.5; }
 .ts-strip:active { transform: scale(0.985); }
@@ -166,11 +167,11 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 .ts-tex {
   position: absolute;
   inset: 0;
-  opacity: 0.5;
-  transition: opacity 0.4s var(--ease);
+  opacity: 0.36;
+  transition: opacity 0.22s var(--ease);
 }
 .ts-strip.open .ts-tex {
-  opacity: 0.9;
+  opacity: 0.65;
 }
 
 /* Color stops: a column of solid blocks that slides in from the left when the strip opens. */
@@ -229,20 +230,21 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   text-overflow: ellipsis;
 }
 
-/* The name runs up the strip like a book spine, and moves over when the stops slide in. */
+/* The name runs up the strip like a book spine, and slides aside when the stops open. */
 .ts-name {
   position: absolute;
-  left: 50%;
+  left: 5px;
   bottom: 12px;
   writing-mode: vertical-rl;
-  transform: translateX(-50%) rotate(180deg);
-  font-size: 13px;
+  transform-origin: center center;
+  transform: scale(0.65) rotate(180deg);
+  font-size: 20px;
   font-weight: 500;
   white-space: nowrap;
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.18);
-  transition: left 0.5s var(--spring), font-size 0.4s var(--ease), transform 0.5s var(--spring);
+  transition: transform 0.26s var(--ease);
 }
-.ts-strip.open .ts-name { left: 64px; font-size: 21px; transform: translateX(0) rotate(180deg); }
+.ts-strip.open .ts-name { transform: translateX(58px) scale(1) rotate(180deg); }
 
 .ts-edit {
   position: absolute;
@@ -277,9 +279,9 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
   color: var(--fg-3);
   font: inherit;
   cursor: pointer;
-  transition: flex-basis 0.45s var(--spring), color 0.2s, border-color 0.2s, background-color 0.2s;
-  animation: ts-in 0.6s var(--ease) backwards;
-  animation-delay: calc(var(--i) * 45ms);
+  transition: color 0.2s, border-color 0.2s, background-color 0.2s;
+  animation: ts-in 0.24s var(--ease) backwards;
+  animation-delay: calc(var(--i) * 18ms);
 }
 .ts-new:hover,
 .ts-new:focus-visible { flex-basis: 44px; color: var(--fg); border-color: var(--fg-3); background: var(--hover); outline: none; }
@@ -293,7 +295,7 @@ const STOP_AT = ["0%", "25%", "50%", "75%", "100%"];
 }
 
 @keyframes ts-in {
-  from { clip-path: inset(100% 0 0 0); transform: translateY(8px); }
-  to { clip-path: inset(0 0 0 0); transform: none; }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
 </style>

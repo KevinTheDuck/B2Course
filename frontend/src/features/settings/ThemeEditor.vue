@@ -196,7 +196,7 @@ onUnmounted(() => {
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 0 0 1px var(--line);
   transition: background 0.4s var(--ease);
 }
-.te-tex { position: absolute; inset: 0; animation: te-drift 18s linear infinite; }
+.te-tex { position: absolute; inset: 0; }
 .te-num {
   position: absolute;
   top: 8px;
@@ -305,9 +305,7 @@ onUnmounted(() => {
   display: block;
   height: 30px;
   border-radius: max(2px, calc(var(--r-sm) - 2px));
-  transition: background-position 0.6s var(--ease);
 }
-.te-texture:hover .te-texture-sample { background-position: 0 -14px, 0 0; }
 .te-texture-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .te-actions { display: flex; align-items: center; gap: 8px; padding-top: 2px; }
@@ -316,8 +314,5 @@ onUnmounted(() => {
 @keyframes te-flip {
   from { opacity: 0; transform: rotateY(80deg) scale(0.8); }
   to { opacity: 1; transform: none; }
-}
-@keyframes te-drift {
-  to { background-position-y: 140px; }
 }
 </style>

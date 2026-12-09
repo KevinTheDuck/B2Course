@@ -100,6 +100,16 @@ function loadSavedSettings(): B2CourseSettings {
   }
 }
 
+/**
+ * WebKitGTK on Linux (inside Tauri) allocates a full-screen accelerated compositing snapshot for
+ * `document.startViewTransition()`, which stutters badly on theme changes and triggers a SIGSEGV in
+ * WebKitGTK 2.48-2.52 if DMABUF is disabled. Skip view transitions there while keeping them in
+ * browsers and macOS/Windows desktop builds.
+ */
+export function shouldUseViewTransition(isTauri: boolean, userAgent: string): boolean {
+  return !(isTauri && /Linux/i.test(userAgent));
+}
+
 export const useSettingsStore = defineStore("settings", () => {
   const toast = useToastStore();
   const state = reactive<B2CourseSettings>(loadSavedSettings());
@@ -257,7 +267,9 @@ export const useSettingsStore = defineStore("settings", () => {
     const doc = document as Document & {
       startViewTransition?: (cb: () => void) => { ready: Promise<void> };
     };
-    if (!ev || !doc.startViewTransition || state.motion === "reduced") {
+    const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+    const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+    if (!ev || !doc.startViewTransition || state.motion === "reduced" || !shouldUseViewTransition(isTauri, ua)) {
       applyChange();
       return;
     }

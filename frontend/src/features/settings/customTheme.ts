@@ -349,8 +349,6 @@ export function stripLook(stops: readonly string[], texture: TextureId, alpha = 
   const at = `${s[0]} 0%, ${s[1]} 25%, ${s[2]} 50%, ${s[3]} 75%, ${s[4]} 100%`;
   const lightest = [...s].sort((a, b) => toLch(b)[0] - toLch(a)[0])[0];
   const tex = textureLayers(texture, lightest, alpha, 0.62);
-  const darkFirst = toLch(s[0])[0] <= toLch(s[4])[0];
-  const mask = `linear-gradient(${darkFirst ? 180 : 0}deg, #000 15%, transparent 90%)`;
   return {
     gradient: `linear-gradient(180deg, ${at})`,
     gradientH: `linear-gradient(90deg, ${at})`,
@@ -359,8 +357,6 @@ export function stripLook(stops: readonly string[], texture: TextureId, alpha = 
       backgroundImage: tex.image,
       backgroundSize: tex.size,
       backgroundPosition: tex.position,
-      maskImage: mask,
-      WebkitMaskImage: mask,
     },
     ink: toLch(s[2])[0] > 0.62 ? "#141414" : "#ffffff",
   };

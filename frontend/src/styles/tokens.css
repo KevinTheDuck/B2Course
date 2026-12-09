@@ -650,6 +650,8 @@ a:hover {
   inset: 0;
   pointer-events: none;
   z-index: 0;
+  contain: strict;
+  transform: translateZ(0);
 }
 
 .app[data-grid='on'] .bg-grid {
