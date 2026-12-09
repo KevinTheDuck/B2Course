@@ -25,8 +25,9 @@ use tauri_plugin_opener::OpenerExt;
 
 /// The app is served from http://127.0.0.1:<port>. The page keeps its settings in localStorage,
 /// which belongs to that exact origin, so the shell sticks to one port and only moves on when
-/// something else holds it.
-const PREFERRED_PORT: u16 = 47420;
+/// something else holds it. Dev builds use a separate port so `tauri dev` never shares localStorage
+/// with an installed release app.
+const PREFERRED_PORT: u16 = if cfg!(debug_assertions) { 47421 } else { 47420 };
 const PORT_ATTEMPTS: u16 = 20;
 const READY_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -69,6 +70,7 @@ struct Paths {
 }
 
 fn main() {
+    configure_linux_webkit_env();
     tauri::Builder::default()
         // Must be first: a second launch focuses the running window instead of starting a
         // second backend on the same data folder.
@@ -120,9 +122,9 @@ fn build_window(app: &AppHandle, port: u16) -> tauri::Result<WebviewWindow> {
         .title("B2Course")
         .inner_size(1320.0, 860.0)
         .min_inner_size(720.0, 520.0)
-        // Windows and Linux: no native title bar. The app's top bar and the loading page draw
-        // their own window controls and drag region. macOS keeps its native traffic lights.
-        .decorations(cfg!(target_os = "macos"))
+        // Windows and non-tiling Linux keep custom client-side controls; macOS and tiling WMs
+        // (Hyprland, Sway, i3, ...) use native window management without redundant Min/Max/Close.
+        .decorations(use_native_decorations())
         .center()
         .on_navigation(move |url| {
             if is_internal(url, port) || dev_url.as_ref().is_some_and(|d| d.origin() == url.origin()) {
@@ -354,6 +356,90 @@ fn sanitized_env() -> Vec<(String, String)> {
     sanitize_appimage_env_iter(std::env::vars())
 }
 
+fn should_disable_dmabuf_renderer(
+    has_user_override: bool,
+    in_appimage: bool,
+    has_wayland: bool,
+    has_nvidia: bool,
+) -> bool {
+    !has_user_override && in_appimage && has_wayland && has_nvidia
+}
+
+fn configure_linux_webkit_env() {
+    #[cfg(target_os = "linux")]
+    {
+        let has_override = std::env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_some();
+        let in_appimage = std::env::var_os("APPIMAGE").is_some_and(|v| !v.is_empty())
+            || std::env::var_os("APPDIR").is_some_and(|v| !v.is_empty());
+        let has_wayland = std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| !v.is_empty());
+        let has_nvidia = Path::new("/sys/module/nvidia").exists()
+            || matches!(std::env::var("__GLX_VENDOR_LIBRARY_NAME").ok().as_deref(), Some("nvidia"))
+            || matches!(std::env::var("LIBVA_DRIVER_NAME").ok().as_deref(), Some("nvidia"));
+        if should_disable_dmabuf_renderer(has_override, in_appimage, has_wayland, has_nvidia) {
+            // AppImage bundles Ubuntu 22.04 WebKitGTK + libwayland + libepoxy against newer host
+            // NVIDIA/Mesa GBM/DMABUF stacks; avoid broken cross-ABI DMABUF compositing.
+            std::env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
+        }
+    }
+}
+
+const TILING_WMS: &[&str] = &[
+    "hyprland", "sway", "i3", "niri", "river", "bspwm", "dwm", "awesome", "qtile", "xmonad",
+];
+
+fn contains_tiling_wm(val: Option<&str>) -> bool {
+    let Some(s) = val else { return false };
+    s.split(':').any(|part| {
+        let lower = part.trim().to_ascii_lowercase();
+        TILING_WMS.iter().any(|wm| lower == *wm)
+    })
+}
+
+fn use_native_decorations_from(
+    os_is_macos: bool,
+    os_is_linux: bool,
+    override_val: Option<&str>,
+    desktop_env: Option<&str>,
+    session_desktop: Option<&str>,
+    has_tiling_sock: bool,
+) -> bool {
+    if let Some(ov) = override_val {
+        let low = ov.trim().to_ascii_lowercase();
+        if matches!(low.as_str(), "1" | "true" | "yes") {
+            return true;
+        }
+        if matches!(low.as_str(), "0" | "false" | "no") {
+            return false;
+        }
+    }
+    if os_is_macos {
+        return true;
+    }
+    if os_is_linux {
+        return has_tiling_sock
+            || contains_tiling_wm(desktop_env)
+            || contains_tiling_wm(session_desktop);
+    }
+    false
+}
+
+fn use_native_decorations() -> bool {
+    let override_val = std::env::var("B2COURSE_NATIVE_DECORATIONS").ok();
+    let desktop_env = std::env::var("XDG_CURRENT_DESKTOP").ok();
+    let session_desktop = std::env::var("XDG_SESSION_DESKTOP").ok();
+    let has_tiling_sock = ["HYPRLAND_INSTANCE_SIGNATURE", "SWAYSOCK", "I3SOCK"]
+        .iter()
+        .any(|k| std::env::var_os(k).is_some_and(|v| !v.is_empty()));
+    use_native_decorations_from(
+        cfg!(target_os = "macos"),
+        cfg!(target_os = "linux"),
+        override_val.as_deref(),
+        desktop_env.as_deref(),
+        session_desktop.as_deref(),
+        has_tiling_sock,
+    )
+}
+
 fn open_external(app: &AppHandle, url: &Url) {
     if matches!(url.scheme(), "http" | "https" | "mailto") {
         #[cfg(target_os = "linux")]
@@ -404,10 +490,17 @@ fn resolve_paths(app: &AppHandle) -> Result<Paths, String> {
     // every asset would 404 and the window stay blank. Pass plain `C:\...` paths instead.
     let data = match std::env::var_os("B2COURSE_DESKTOP_DATA_DIR") {
         Some(d) if !d.is_empty() => PathBuf::from(d),
-        _ => app
-            .path()
-            .app_data_dir()
-            .map_err(|e| format!("cannot resolve the app data folder: {e}"))?,
+        _ => {
+            let base = app
+                .path()
+                .app_data_dir()
+                .map_err(|e| format!("cannot resolve the app data folder: {e}"))?;
+            if cfg!(debug_assertions) {
+                base.join("dev")
+            } else {
+                base
+            }
+        }
     };
     let data = dunce::simplified(&data).to_path_buf();
     let resources = app
@@ -692,5 +785,26 @@ mod tests {
         let map: HashMap<String, String> = sanitize_appimage_env_iter(input).into_iter().collect();
         assert_eq!(map.get("PATH").map(String::as_str), Some("/usr/bin:/bin"));
         assert_eq!(map.get("PYTHONHOME").map(String::as_str), Some("/opt/py"));
+    }
+
+    #[test]
+    fn dmabuf_renderer_disabled_only_for_nvidia_wayland_appimage() {
+        assert!(should_disable_dmabuf_renderer(false, true, true, true));
+        assert!(!should_disable_dmabuf_renderer(true, true, true, true));
+        assert!(!should_disable_dmabuf_renderer(false, false, true, true));
+        assert!(!should_disable_dmabuf_renderer(false, true, false, true));
+        assert!(!should_disable_dmabuf_renderer(false, true, true, false));
+    }
+
+    #[test]
+    fn tiling_wms_and_macos_use_native_decorations() {
+        assert!(use_native_decorations_from(true, false, None, None, None, false));
+        assert!(!use_native_decorations_from(false, false, None, Some("Hyprland"), None, true));
+        assert!(use_native_decorations_from(false, true, None, Some("Hyprland"), None, false));
+        assert!(use_native_decorations_from(false, true, None, Some("ubuntu:GNOME"), Some("sway"), false));
+        assert!(use_native_decorations_from(false, true, None, None, None, true));
+        assert!(!use_native_decorations_from(false, true, None, Some("KDE"), Some("plasma"), false));
+        assert!(!use_native_decorations_from(false, true, Some("0"), Some("Hyprland"), None, true));
+        assert!(use_native_decorations_from(false, true, Some("1"), Some("KDE"), None, false));
     }
 }
