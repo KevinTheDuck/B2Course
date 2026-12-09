@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 const config_mod = @import("../../core/config.zig");
+const core_environ = @import("../../core/environ.zig");
 const json_util = @import("../../core/json_util.zig");
 const book_ingest = @import("book_ingest.zig");
 
@@ -29,6 +30,7 @@ fn isCliInstalled(gpa: Allocator, io: std.Io, bin_name: []const u8) bool {
     const argv: []const []const u8 = if (builtin.os.tag == .windows) &argv_win else &argv_posix;
     const res = std.process.run(gpa, io, .{
         .argv = argv,
+        .environ_map = core_environ.get(),
         .stdout_limit = .limited(4096),
         .stderr_limit = .limited(4096),
         .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(1500), .clock = .awake } },
@@ -122,6 +124,7 @@ fn queryCliModels(gpa: Allocator, io: std.Io, bin: []const u8, models: *std.Arra
     const argv = [_][]const u8{ bin, "models" };
     const res = std.process.run(gpa, io, .{
         .argv = &argv,
+        .environ_map = core_environ.get(),
         .stdout_limit = .limited(256 * 1024),
         .stderr_limit = .limited(32 * 1024),
         .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromMilliseconds(8000), .clock = .awake } },
@@ -626,6 +629,7 @@ fn workerMain(ctx: *WorkerCtx) void {
 
         const res = std.process.run(gpa, io, .{
             .argv = argv_buf[0..argc],
+            .environ_map = core_environ.get(),
             .stdout_limit = .limited(2 * 1024 * 1024),
             .stderr_limit = .limited(512 * 1024),
             .timeout = .{ .duration = .{ .raw = std.Io.Duration.fromSeconds(600), .clock = .awake } },

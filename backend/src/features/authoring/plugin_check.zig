@@ -4,6 +4,7 @@
 const std = @import("std");
 const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
+const core_environ = @import("../../core/environ.zig");
 const json_util = @import("../../core/json_util.zig");
 const manifest_mod = @import("../plugins/manifest.zig");
 const plugin_registry = @import("../plugins/registry.zig");
@@ -307,6 +308,7 @@ fn findBwrap(gpa: Allocator, io: std.Io) !?[]u8 {
     for ([_][]const u8{ "/usr/bin/bwrap", "/bin/bwrap", "/usr/local/bin/bwrap" }) |p| {
         const res = std.process.run(gpa, io, .{
             .argv = &.{ p, "--version" },
+            .environ_map = core_environ.get(),
             .stdout_limit = .limited(4096),
             .stderr_limit = .limited(4096),
         }) catch continue;

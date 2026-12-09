@@ -48,7 +48,11 @@ pub fn callRaw(
     );
     defer out.deinit(gpa);
 
-    if (out.timed_out) return error.PluginRpcTimeout;
+    if (out.timed_out) {
+        const tail = std.mem.trim(u8, out.stderr[out.stderr.len -| 500..], " \r\n\t");
+        std.log.warn("plugin rpc {s}::{s} timed out: {s}", .{ plugin.id, method, tail });
+        return error.PluginRpcTimeout;
+    }
 
     // Find the first non-empty JSON line in stdout
     var lines = std.mem.splitScalar(u8, out.stdout, '\n');
@@ -58,5 +62,7 @@ pub fn callRaw(
             return gpa.dupe(u8, trimmed);
         }
     }
+    const tail = std.mem.trim(u8, out.stderr[out.stderr.len -| 500..], " \r\n\t");
+    std.log.warn("plugin rpc {s}::{s} failed (exit={d}): {s}", .{ plugin.id, method, out.exit_code, tail });
     return error.PluginRpcInvalidResponse;
 }

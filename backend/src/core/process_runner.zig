@@ -1,5 +1,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
+const core_environ = @import("environ.zig");
 
 pub const CommandOutput = struct {
     exit_code: i32,
@@ -43,7 +44,7 @@ pub fn runCaptureEnv(
     const res = std.process.run(gpa, io, .{
         .argv = argv,
         .cwd = cwd,
-        .environ_map = environ_map,
+        .environ_map = environ_map orelse core_environ.get(),
         .create_no_window = true,
         .stdout_limit = .limited(max_output_bytes),
         .stderr_limit = .limited(max_output_bytes),
@@ -101,7 +102,7 @@ pub fn runWithStdinEnv(
     var child = try std.process.spawn(io, .{
         .argv = argv,
         .cwd = cwd,
-        .environ_map = environ_map,
+        .environ_map = environ_map orelse core_environ.get(),
         .stdin = .pipe,
         .stdout = .pipe,
         .stderr = .pipe,

@@ -3,6 +3,7 @@ const builtin = @import("builtin");
 const Allocator = std.mem.Allocator;
 
 const config_mod = @import("core/config.zig");
+const core_environ = @import("core/environ.zig");
 const http_server = @import("core/http_server.zig");
 const json_util = @import("core/json_util.zig");
 const sqlite = @import("core/sqlite.zig");
@@ -53,8 +54,10 @@ pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
 
-    agents_manager.setParentEnviron(init.environ_map);
-    var cfg = try config_mod.AppConfig.initDefaults(gpa, io, init.environ_map);
+    var clean_env = try core_environ.initSanitized(gpa, init.environ_map);
+    defer clean_env.deinit();
+    agents_manager.setParentEnviron(&clean_env);
+    var cfg = try config_mod.AppConfig.initDefaults(gpa, io, &clean_env);
     defer cfg.deinit(gpa);
 
     var args_list: std.ArrayList([]const u8) = .empty;
@@ -509,6 +512,7 @@ fn browserThreadMain(args: *BrowserLaunchArgs) void {
     };
     var child = std.process.spawn(args.io, .{
         .argv = argv,
+        .environ_map = core_environ.get(),
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,
@@ -548,6 +552,7 @@ fn handleConnectionThread(args: *ConnArgs) void {
         var req = server.receiveHead() catch break;
         const keep_alive = req.head.keep_alive;
         routeRequest(ctx, &req) catch |err| {
+            std.log.err("request {s} {s} failed: {s}", .{ @tagName(req.head.method), req.head.target, @errorName(err) });
             http_server.sendError(ctx.gpa, &req, .internal_server_error, "INTERNAL_ERROR", @errorName(err), null) catch break;
         };
         if (!keep_alive) break;

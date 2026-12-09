@@ -212,12 +212,54 @@ jobs:
             echo "value=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' desktop/tauri.conf.json)" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Desktop unit tests
+        working-directory: desktop
+        run: cargo test --target "${{ matrix.triple }}"
+
       - name: Build installers
         working-directory: desktop
         run: |
           bun install --frozen-lockfile
           bunx tauri build --ci --target "${{ matrix.triple }}" --bundles "${{ matrix.bundles }}" \
             --config '{"version":"${{ steps.version.outputs.value }}","build":{"beforeBuildCommand":null}}'
+
+      - name: Smoke test AppImage environment
+        if: matrix.target == 'linux-x86_64'
+        run: |
+          appimg="$(ls desktop/target/${{ matrix.triple }}/release/bundle/appimage/*.AppImage | head -n 1)"
+          test -n "$appimg"
+          work="$(mktemp -d)"
+          trap 'kill "${srv_pid:-}" 2>/dev/null || true; rm -rf "$work"' EXIT
+          chmod +x "$appimg"
+          (cd "$work" && "$appimg" --appimage-extract >/dev/null)
+          appdir="$work/squashfs-root"
+          export XDG_DATA_HOME="$work/data"
+          mkdir -p "$work/data"
+          APPDIR="$appdir" \
+          APPIMAGE="$appimg" \
+          LD_LIBRARY_PATH="$appdir/usr/lib:" \
+          PYTHONHOME="$appdir/usr/" \
+          PYTHONPATH="$appdir/usr/share/pyshared/:" \
+          GTK_EXE_PREFIX="$appdir/usr" \
+            "$appdir/usr/bin/b2course" serve \
+              --host 127.0.0.1 --port 47499 --no-open \
+              --data-dir "$work/data" \
+              --courses-dir "$work/data/courses" \
+              --plugins-dir "$appdir/usr/lib/B2Course/plugins" \
+              --sources-dir "$work/data/sources" \
+              --frontend-dir "$appdir/usr/lib/B2Course/frontend/dist" \
+              >"$work/srv.log" 2>&1 &
+          srv_pid=$!
+          for _ in $(seq 1 40); do
+            curl -fsS http://127.0.0.1:47499/api/v1/health >/dev/null 2>&1 && break
+            sleep 0.25
+          done
+          curl -fsS http://127.0.0.1:47499/api/v1/health | grep -q '"status":"ok"'
+          rpc_out="$(curl -fsS -X POST -H 'Content-Type: application/json' \
+            --data '{"method":"runner/detect","params":{}}' \
+            http://127.0.0.1:47499/api/v1/plugins/cpp-runner/rpc)"
+          echo "cpp-runner detect: $rpc_out"
+          echo "$rpc_out" | grep -q '"ok":true'
 
       - name: Collect installers
         run: |
